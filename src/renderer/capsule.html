@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title></title>
+  <link rel="stylesheet" href="shared.css" />
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+    }
+
+    .capsule-stage {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding-top: 8px;
+    }
+
+    .capsule-shell {
+      width: 368px;
+      height: 44px;
+      border-radius: 999px;
+      padding: 0 14px;
+      transition:
+        width 0.44s cubic-bezier(0.18, 1.14, 0.3, 1),
+        height 0.44s cubic-bezier(0.18, 1.14, 0.3, 1),
+        border-radius 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+        padding 0.35s ease,
+        box-shadow 0.3s ease;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      will-change: width, height, border-radius;
+    }
+
+    .capsule-shell.expanded {
+      width: 630px;
+      height: 204px;
+      border-radius: 30px;
+      padding: 14px 20px 16px;
+      cursor: default;
+    }
+
+    /* Compact Top Strip */
+    .capsule-compact-bar {
+      height: 42px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+      direction: ltr;
+    }
+    .capsule-shell.expanded .capsule-compact-bar {
+      height: 32px;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .orb-cluster {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    #orbCanvas {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .active-context {
+      font-size: 12.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 155px;
+      color: var(--text);
+    }
+
+    .right-cluster {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .mini-wave {
+      display: flex;
+      align-items: center;
+      gap: 2.5px;
+      height: 16px;
+    }
+    .mini-wave span {
+      width: 2.5px;
+      height: 4px;
+      border-radius: 99px;
+      background: var(--accent);
+      transition: height 0.09s ease;
+    }
+
+    .capsule-clock {
+      font-size: 13.5px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    /* Expanded Interior */
+    .capsule-body {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.98);
+      pointer-events: none;
+      transition: opacity 0.24s ease 0.06s, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1) 0.05s;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      flex: 1;
+      direction: rtl;
+    }
+
+    .capsule-shell.expanded .capsule-body {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+
+    .expanded-grid {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    .media-pod {
+      padding: 12px 14px;
+      border-radius: 18px;
+      background: rgba(148, 163, 184, 0.07);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .media-info {
+      min-width: 0;
+      flex: 1;
+    }
+    .media-kicker {
+      font-size: 10px;
+      color: var(--accent2);
+      font-weight: 700;
+      margin-bottom: 3px;
+    }
+    .media-track {
+      font-size: 13.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .pod-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      direction: ltr;
+    }
+    .pod-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .pod-btn:hover {
+      background: var(--accent);
+      color: #fff;
+      border-color: transparent;
+      transform: scale(1.06);
+    }
+    .pod-btn.primary {
+      width: 36px;
+      height: 36px;
+      background: var(--accent);
+      color: #fff;
+      border-color: transparent;
+    }
+
+    .quick-actions-pod {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .qa-tile {
+      padding: 9px 11px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.06);
+      color: var(--text);
+      font-family: var(--font-hebrew);
+      font-size: 11.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .qa-tile:hover {
+      background: color-mix(in srgb, var(--accent) 22%, transparent);
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+
+    .vitals-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-top: 8px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .vital-meter {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      direction: ltr;
+    }
+    .vital-track {
+      flex: 1;
+      height: 4px;
+      border-radius: 99px;
+      background: rgba(148, 163, 184, 0.2);
+      overflow: hidden;
+    }
+    .vital-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      transition: width 0.4s ease;
+    }
+  </style>
+</head>
+<body>
+  <div class="capsule-stage">
+    <div id="capsuleShell" class="capsule-shell aura-surface capsule-interactive">
+      <!-- Compact Top Row -->
+      <div class="capsule-compact-bar">
+        <div class="orb-cluster">
+          <canvas id="orbCanvas" width="48" height="48"></canvas>
+          <span id="contextLabel" class="active-context">Aura Spatial</span>
+        </div>
+
+        <div class="right-cluster">
+          <div id="miniWave" class="mini-wave">
+            <span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <span id="capsuleTime" class="capsule-clock num-display dot-capable">00:00</span>
+        </div>
+      </div>
+
+      <!-- Expanded Morphing Deck -->
+      <div class="capsule-body">
+        <div class="expanded-grid">
+          <div class="media-pod">
+            <div class="media-info">
+              <div id="mediaKicker" class="media-kicker mono-tag">AUDIO PULSE // LIVE</div>
+              <div id="mediaTrackTitle" class="media-track">מוכן להשמעת מדיה במערכת</div>
+            </div>
+            <div class="pod-controls">
+              <button class="pod-btn" data-act="media_prev" id="btnPrev"></button>
+              <button class="pod-btn primary" data-act="media_play_pause" id="btnPlay"></button>
+              <button class="pod-btn" data-act="media_next" id="btnNext"></button>
+            </div>
+          </div>
+
+          <div class="quick-actions-pod">
+            <button class="qa-tile" id="qaStudio"></button>
+            <button class="qa-tile" id="qaAi"></button>
+            <button class="qa-tile" id="qaWorld"></button>
+            <button class="qa-tile" id="qaClean"></button>
+          </div>
+        </div>
+
+        <div class="vitals-strip">
+          <div class="vital-meter">
+            <span class="mono-tag" id="capCpuText">CPU 0%</span>
+            <div class="vital-track"><div id="capCpuFill" class="vital-fill" style="width:12%"></div></div>
+          </div>
+          <div class="vital-meter">
+            <span class="mono-tag" id="capRamText">RAM 0%</span>
+            <div class="vital-track"><div id="capRamFill" class="vital-fill" style="width:45%"></div></div>
+          </div>
+          <span class="mono-tag" style="color:var(--accent);">AURA OS 2.0</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="shared-ui.js"></script>
+  <script>
+    window.AuraUI.initSpecularTracking();
+
+    let appState = null;
+    let lastIgnore = true;
+    let audioPeak = 0;
+    let smoothPeak = 0;
+    let collapseTimer = null;
+
+    const shellEl = document.getElementById('capsuleShell');
+    const waveBars = document.querySelectorAll('#miniWave span');
+
+    // Inject crisp custom SVGs (Zero emojis)
+    document.getElementById('btnPrev').innerHTML = window.AuraUI.icon('prev', 14);
+    document.getElementById('btnPlay').innerHTML = window.AuraUI.icon('play', 15);
+    document.getElementById('btnNext').innerHTML = window.AuraUI.icon('next', 14);
+    document.getElementById('qaStudio').innerHTML = `${window.AuraUI.icon('orb', 15)} <span>Aura Studio</span>`;
+    document.getElementById('qaAi').innerHTML = `${window.AuraUI.icon('sparkle', 15)} <span>Aura AI</span>`;
+    document.getElementById('qaWorld').innerHTML = `${window.AuraUI.icon('worlds', 15)} <span>החלף עולם</span>`;
+    document.getElementById('qaClean').innerHTML = `${window.AuraUI.icon('eye', 15)} <span>ניקוי מסך</span>`;
+
+    function setIgnore(ig) {
+      if (lastIgnore !== ig) {
+        lastIgnore = ig;
+        window.aura.setIgnoreMouse('capsule', ig);
+      }
+    }
+
+    window.addEventListener('mousemove', (e) => {
+      const over = !!(e.target && e.target.closest && e.target.closest('.capsule-interactive'));
+      setIgnore(!over);
+    });
+
+    shellEl.addEventListener('mouseenter', () => {
+      clearTimeout(collapseTimer);
+      if (!shellEl.classList.contains('expanded')) {
+        shellEl.classList.add('expanded');
+        window.AuraUI.sfx.bloom();
+      }
+    });
+
+    shellEl.addEventListener('mouseleave', () => {
+      collapseTimer = setTimeout(() => {
+        shellEl.classList.remove('expanded');
+        setIgnore(true);
+      }, 220);
+    });
+
+    document.querySelectorAll('[data-act]').forEach((b) => {
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        window.AuraUI.sfx.tap();
+        window.aura.systemAction(b.dataset.act);
+      });
+    });
+
+    document.getElementById('qaStudio').onclick = () => {
+      window.AuraUI.sfx.tap();
+      window.aura.openControlCenter('worlds');
+    };
+    document.getElementById('qaAi').onclick = () => {
+      window.AuraUI.sfx.tap();
+      window.aura.toggleAiWindow();
+    };
+    document.getElementById('qaWorld').onclick = async () => {
+      if (!appState) return;
+      window.AuraUI.sfx.world();
+      const keys = Object.keys(appState.themes);
+      const next = keys[(keys.indexOf(appState.config.themeId) + 1) % keys.length];
+      await window.aura.applyTheme(next);
+    };
+    document.getElementById('qaClean').onclick = () => {
+      window.AuraUI.sfx.tap();
+      window.aura.systemAction('toggle_desktop_icons');
+    };
+
+    // Living Plasma Orb + Audio Wave Animation Loop (60fps)
+    const orbCanvas = document.getElementById('orbCanvas');
+    const orbCtx = orbCanvas.getContext('2d');
+
+    function animateOrb(now) {
+      const t = now * 0.0025;
+      smoothPeak += (audioPeak - smoothPeak) * 0.25;
+
+      const w = orbCanvas.width;
+      const h = orbCanvas.height;
+      orbCtx.clearRect(0, 0, w, h);
+
+      const styles = getComputedStyle(document.documentElement);
+      const c1 = styles.getPropertyValue('--accent').trim() || '#818cf8';
+      const c2 = styles.getPropertyValue('--accent2').trim() || '#38bdf8';
+
+      const baseR = 13 + smoothPeak * 8 + Math.sin(t * 1.4) * 1.5;
+      const grad = orbCtx.createRadialGradient(
+        24 + Math.sin(t) * 4,
+        24 + Math.cos(t * 1.2) * 4,
+        2,
+        24,
+        24,
+        baseR + 6
+      );
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.38, c1);
+      grad.addColorStop(0.82, c2);
+      grad.addColorStop(1, 'transparent');
+
+      orbCtx.fillStyle = grad;
+      orbCtx.beginPath();
+      orbCtx.arc(24, 24, baseR + 5, 0, Math.PI * 2);
+      orbCtx.fill();
+
+      // Update mini waveform bars dynamically
+      waveBars.forEach((bar, i) => {
+        const idle = 3.5 + Math.abs(Math.sin(t * 1.8 + i * 0.9)) * (smoothPeak > 0.015 ? 0 : 3);
+        const live = smoothPeak * (14 + (i % 3) * 5) * (0.65 + 0.35 * Math.abs(Math.sin(t * 4 + i)));
+        const hPx = Math.min(16, Math.max(3, idle + live));
+        bar.style.height = hPx.toFixed(1) + 'px';
+      });
+
+      requestAnimationFrame(animateOrb);
+    }
+    requestAnimationFrame(animateOrb);
+
+    function updateClock() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      document.getElementById('capsuleTime').textContent = `${hh}:${mm}`;
+    }
+    setInterval(updateClock, 4000);
+    updateClock();
+
+    function applyTelemetry(tel) {
+      if (!tel) return;
+      if (typeof tel.audioPeak === 'number') audioPeak = tel.audioPeak;
+
+      const ctxEl = document.getElementById('contextLabel');
+      if (tel.mediaTitle) {
+        ctxEl.textContent = tel.mediaTitle;
+        document.getElementById('mediaKicker').textContent = `${(tel.mediaApp || 'NOW PLAYING').toUpperCase()} // LIVE`;
+        document.getElementById('mediaTrackTitle').textContent = tel.mediaTitle;
+      } else {
+        ctxEl.textContent = tel.activeAppName || 'Aura Spatial';
+        document.getElementById('mediaKicker').textContent = 'SYSTEM AUDIO // READY';
+        document.getElementById('mediaTrackTitle').textContent =
+          smoothPeak > 0.02 ? 'מזהה אודיו פעיל במחשב...' : 'השמע מוזיקה לתצוגה חיה';
+      }
+
+      const cpu = Math.round(tel.cpu || 0);
+      const ram = Math.round(tel.ramPercent || 0);
+      document.getElementById('capCpuText').textContent = `CPU ${cpu}%`;
+      document.getElementById('capCpuFill').style.width = `${Math.max(5, cpu)}%`;
+      document.getElementById('capRamText').textContent = `RAM ${ram}%`;
+      document.getElementById('capRamFill').style.width = `${Math.max(5, ram)}%`;
+    }
+
+    window.aura.onAudioPulse((peak) => {
+      audioPeak = peak || 0;
+    });
+
+    window.aura.onTelemetry((tel) => applyTelemetry(tel));
+
+    window.aura.onStateUpdate((st) => {
+      appState = st;
+      window.AuraUI.applyThemeVars(st.effectiveTheme, st.config);
+      applyTelemetry(st.telemetry);
+    });
+
+    window.aura.getState().then((st) => {
+      appState = st;
+      window.AuraUI.applyThemeVars(st.effectiveTheme, st.config);
+      applyTelemetry(st.telemetry);
+    });
+  </script>
+</body>
+</html>

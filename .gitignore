@@ -1,0 +1,11 @@
+# Dependencies
+node_modules/
+
+# User runtime state, cached icons, generated wallpapers, and optional API keys
+data/
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

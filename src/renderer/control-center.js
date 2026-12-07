@@ -1,0 +1,465 @@
+// Aura Studio 2.0 — Flagship Spatial Control Center
+
+(function () {
+  window.AuraUI.initSpecularTracking();
+
+  let state = null;
+  let audioPeak = 0;
+  let toastTimer = null;
+
+  // Inject bespoke crisp SVG icons everywhere (Zero emojis)
+  document.getElementById('brandJewel').innerHTML = window.AuraUI.icon('orb', 17);
+  document.getElementById('topCmdBtn').innerHTML = `${window.AuraUI.icon('search', 14)} <span>Alt+Space</span>`;
+  document.getElementById('topResetBtn').innerHTML = `${window.AuraUI.icon('reset', 14)} <span>איפוס ל-Windows רגיל</span>`;
+  document.getElementById('winMin').innerHTML = window.AuraUI.icon('minimize', 14);
+  document.getElementById('winMax').innerHTML = window.AuraUI.icon('maximize', 13);
+  document.getElementById('winClose').innerHTML = window.AuraUI.icon('close', 14);
+
+  document.getElementById('navWorlds').innerHTML = `${window.AuraUI.icon('worlds', 18)} <span>עולמות עיצוב</span>`;
+  document.getElementById('navShell').innerHTML = `${window.AuraUI.icon('capsule', 18)} <span>קפסולה ודוק מרחבי</span>`;
+  document.getElementById('navStacks').innerHTML = `${window.AuraUI.icon('stacks', 18)} <span>Stacks ואייקונים</span>`;
+  document.getElementById('navObjects').innerHTML = `${window.AuraUI.icon('widgets', 18)} <span>אובייקטים חיים</span>`;
+  document.getElementById('navShaders').innerHTML = `${window.AuraUI.icon('wallpaper', 18)} <span>טפטים ופקודות</span>`;
+
+  document.getElementById('quitFullBtn').innerHTML = `${window.AuraUI.icon('power', 14)} <span>סגירה מלאה</span>`;
+  document.getElementById('customPanelTitle').innerHTML = `${window.AuraUI.icon('orb', 17)} <span>כיול חומרי ותאורה אישי</span>`;
+  document.getElementById('capsuleTitle').innerHTML = `${window.AuraUI.icon('capsule', 18)} <span>הקפסולה הדינמית בראש המסך (Aura Capsule)</span>`;
+  document.getElementById('dockTitle').innerHTML = `${window.AuraUI.icon('dock', 18)} <span>הדוק המרחבי החי (Spatial Dock)</span>`;
+
+  function notify(msg) {
+    const el = document.getElementById('toastPill');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
+  }
+
+  function escapeHtml(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  // Navigation
+  function navigate(tab) {
+    window.AuraUI.sfx.tap();
+    document.querySelectorAll('.rail-item').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+    document.querySelectorAll('.view-pane').forEach((p) => p.classList.toggle('active', p.id === 'pane-' + tab));
+  }
+  document.querySelectorAll('.rail-item').forEach((b) => {
+    b.addEventListener('click', () => navigate(b.dataset.tab));
+  });
+
+  // Chrome actions
+  document.querySelectorAll('[data-win]').forEach((b) => {
+    b.addEventListener('click', () => window.aura.windowControl(b.dataset.win));
+  });
+  document.getElementById('quitFullBtn').onclick = () => window.aura.windowControl('quit-app');
+  document.getElementById('topCmdBtn').onclick = () => window.aura.toggleLauncher();
+  document.getElementById('launchPaletteBtn').onclick = () => window.aura.toggleLauncher();
+  document.getElementById('topResetBtn').onclick = async () => {
+    window.AuraUI.sfx.tap();
+    await window.aura.resetAllToWindowsDefault();
+    notify('שורת המשימות ואייקוני Windows הוחזרו לברירת המחדל');
+  };
+
+  // Live Interactive Stage Preview Animator
+  const stageCanvas = document.getElementById('stagePreviewCanvas');
+  const stageAnim = window.AuraUI.createWallpaperAnimator(stageCanvas, () => ({
+    enabled: true,
+    preset: state?.config?.wallpaper?.preset || 'aether',
+    speed: state?.config?.wallpaper?.speed ?? 1.0,
+    audioPeak
+  }));
+  stageAnim.start();
+
+  function updateStageClock() {
+    const now = new Date();
+    const t = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    document.getElementById('previewTimeMini').textContent = t;
+    document.getElementById('previewClockHero').textContent = t;
+  }
+  setInterval(updateStageClock, 5000);
+  updateStageClock();
+
+  // ==================== 1. Render Worlds ====================
+  function renderWorlds() {
+    if (!state) return;
+    const grid = document.getElementById('worldsGrid');
+    grid.innerHTML = '';
+
+    Object.values(state.themes).forEach((t) => {
+      const sel = state.config.themeId === t.id;
+      const card = document.createElement('div');
+      card.className = 'world-card aura-surface' + (sel ? ' selected' : '');
+      card.innerHTML = `
+        <div class="world-swatch" style="background:${t.previewBg};">
+          <span class="tag-chip" style="background:rgba(0,0,0,0.55);color:#fff;border-color:rgba(255,255,255,0.22);">
+            ${escapeHtml(t.tag)}
+          </span>
+          <div class="swatch-dots">
+            <span style="background:${t.accent};"></span>
+            <span style="background:${t.accent2};"></span>
+          </div>
+        </div>
+        <div>
+          <div class="world-meta-top">
+            <span class="world-title">${escapeHtml(t.hebrewName || t.name)}</span>
+            <span class="world-en">${escapeHtml(t.name)}</span>
+          </div>
+          <div class="world-desc" style="margin-top:4px;">${escapeHtml(t.subtitle)}</div>
+        </div>
+      `;
+      card.addEventListener('click', async () => {
+        window.AuraUI.sfx.world();
+        await window.aura.applyTheme(t.id);
+        notify(`עולם העיצוב "${t.hebrewName || t.name}" הופעל`);
+      });
+      grid.appendChild(card);
+    });
+  }
+
+  function pushCustom() {
+    window.aura.updateConfig({
+      customOverrides: {
+        enabled: true,
+        accent: document.getElementById('cAccent1').value,
+        accent2: document.getElementById('cAccent2').value,
+        radiusPx: Number(document.getElementById('cRadius').value),
+        glowStrength: Number(document.getElementById('cGlow').value) / 100
+      }
+    });
+  }
+  document.getElementById('customToggle').onchange = (e) =>
+    window.aura.updateConfig({ customOverrides: { enabled: e.target.checked } });
+  ['cAccent1', 'cAccent2', 'cRadius', 'cGlow'].forEach((id) => {
+    document.getElementById(id).addEventListener('input', pushCustom);
+  });
+  document.getElementById('soundFxToggle').onchange = (e) =>
+    window.aura.updateConfig({ soundEffects: e.target.checked });
+
+  // ==================== 2. Shell (Capsule, Dock, Taskbar) ====================
+  document.getElementById('capsuleToggle').onchange = (e) =>
+    window.aura.updateConfig({ capsule: { enabled: e.target.checked } });
+
+  document.getElementById('dockToggle').onchange = (e) =>
+    window.aura.updateConfig({ dock: { enabled: e.target.checked } });
+
+  document.getElementById('dockOpenWinsToggle').onchange = (e) =>
+    window.aura.updateConfig({ dock: { showOpenWindows: e.target.checked } });
+
+  document.getElementById('dockSizeRange').onchange = (e) =>
+    window.aura.updateConfig({ dock: { iconSize: Number(e.target.value) } });
+
+  document.getElementById('dockMagRange').onchange = (e) =>
+    window.aura.updateConfig({ dock: { magnification: Number(e.target.value) / 100 } });
+
+  document.getElementById('dockDodgeToggle').onchange = (e) =>
+    window.aura.updateConfig({ dock: { autoDodgeMaximized: e.target.checked } });
+
+  document.getElementById('dockThemedToggle').onchange = (e) =>
+    window.aura.updateConfig({ dock: { useThemedIcons: e.target.checked } });
+
+  function renderDockPins() {
+    if (!state) return;
+    const wrap = document.getElementById('pinsWrap');
+    wrap.innerHTML = '';
+    const pins = state.config.dock.pinnedApps || [];
+    const styleId = state.config.desktop.activeIconPackStyle || 'aether';
+
+    pins.forEach((p, idx) => {
+      if (p.builtinId === 'aura-control' || p.builtinId === 'aura-search') return;
+      const chip = document.createElement('div');
+      chip.className = 'pin-pill';
+      const ico = p.iconDataUrl || window.AuraUI.renderStyledIconDataUrl(p, styleId, 64);
+      chip.innerHTML = `
+        <img src="${ico}" alt="" />
+        <span>${escapeHtml(p.name)}</span>
+        <button class="pin-del" title="הסר">×</button>
+      `;
+      chip.querySelector('.pin-del').onclick = () => {
+        const next = pins.filter((_, i) => i !== idx);
+        window.aura.updateConfig({ dock: { pinnedApps: next } });
+      };
+      wrap.appendChild(chip);
+    });
+
+    const sel = document.getElementById('pinAppSelect');
+    const prev = sel.value;
+    sel.innerHTML = '';
+    (state.apps || []).slice(0, 80).forEach((a, i) => {
+      const opt = document.createElement('option');
+      opt.value = String(i);
+      opt.textContent = a.name;
+      sel.appendChild(opt);
+    });
+    if (prev) sel.value = prev;
+  }
+
+  document.getElementById('pinAddBtn').onclick = () => {
+    if (!state) return;
+    const sel = document.getElementById('pinAppSelect');
+    const app = (state.apps || [])[Number(sel.value)];
+    if (!app) return;
+    window.AuraUI.sfx.tap();
+    const next = [
+      ...(state.config.dock.pinnedApps || []),
+      {
+        id: 'pin-' + Date.now(),
+        name: app.name,
+        launchPath: app.launchPath,
+        iconSourcePath: app.iconSourcePath,
+        iconDataUrl: app.iconDataUrl || null
+      }
+    ];
+    window.aura.updateConfig({ dock: { pinnedApps: next } });
+    notify(`"${app.name}" נוסף לדוק המרחבי`);
+  };
+
+  document.querySelectorAll('#tbModeTabs .pill-tab').forEach((b) => {
+    b.onclick = () => {
+      window.AuraUI.sfx.tap();
+      window.aura.updateConfig({ taskbar: { mode: b.dataset.tb } });
+      notify('מצב שורת המשימות עודכן');
+    };
+  });
+
+  // ==================== 3. Stacks & Icon Studio ====================
+  document.getElementById('hideWinIconsToggle').onchange = (e) => {
+    window.AuraUI.sfx.tap();
+    window.aura.updateConfig({ desktop: { nativeIconsVisible: !e.target.checked } });
+    notify(e.target.checked ? 'אייקוני Windows הוסתרו למראה מרחבי נקי' : 'אייקוני Windows הוצגו מחדש');
+  };
+
+  document.getElementById('stacksEnabledToggle').onchange = (e) =>
+    window.aura.updateConfig({ desktop: { portalsEnabled: e.target.checked } });
+
+  document.getElementById('stacksThemedToggle').onchange = (e) =>
+    window.aura.updateConfig({ desktop: { portalUseThemedIcons: e.target.checked } });
+
+  document.querySelectorAll('#iconStyleTabs .pill-tab').forEach((b) => {
+    b.onclick = () => {
+      window.AuraUI.sfx.tap();
+      window.aura.updateConfig({ desktop: { activeIconPackStyle: b.dataset.istyle } });
+    };
+  });
+
+  function renderIconGallery() {
+    if (!state) return;
+    const gal = document.getElementById('iconGallery');
+    gal.innerHTML = '';
+    const styleId = state.config.desktop.activeIconPackStyle || 'aether';
+
+    let items = (state.desktopItems || []).filter((d) => d.kind === 'shortcut' || d.kind === 'folder' || d.kind === 'url');
+    if (items.length === 0) {
+      items = [
+        { name: 'Browser', glyph: 'globe' },
+        { name: 'Projects', kind: 'folder' },
+        { name: 'Games', glyph: 'gamepad' },
+        { name: 'Studio Code', glyph: 'code' },
+        { name: 'Music', glyph: 'music' },
+        { name: 'Terminal', glyph: 'terminal' }
+      ];
+    }
+
+    items.slice(0, 16).forEach((it) => {
+      const tile = document.createElement('div');
+      tile.className = 'icon-tile';
+      const url = window.AuraUI.renderStyledIconDataUrl(it, styleId, 160);
+      tile.innerHTML = `
+        <img src="${url}" alt="" />
+        <span>${escapeHtml(it.name)}</span>
+      `;
+      gal.appendChild(tile);
+    });
+  }
+
+  document.getElementById('applyIcoBtn').onclick = async () => {
+    if (!state) return;
+    const styleId = state.config.desktop.activeIconPackStyle || 'aether';
+    const writable = (state.desktopItems || []).filter(
+      (d) => d.writable && (d.kind === 'shortcut' || d.kind === 'folder')
+    );
+    if (!writable.length) {
+      notify('לא נמצאו קיצורי דרך או תיקיות אישיות לעדכון על הדסקטופ');
+      return;
+    }
+    notify('מייצר קובצי .ICO ומעדכן את הדסקטופ...');
+    const batch = writable.map((it, i) => ({
+      path: it.path,
+      iconId: `${styleId}-${i}-${Date.now()}`,
+      pngBase64: window.AuraUI.renderStyledIconDataUrl(it, styleId, 256)
+    }));
+    try {
+      const r = await window.aura.applyDesktopIconPack(batch);
+      notify(`עודכנו ${r.updatedCount || 0} אייקונים בדסקטופ`);
+    } catch (err) {
+      notify('שגיאה: ' + err.message);
+    }
+  };
+
+  document.getElementById('restoreIcoBtn').onclick = async () => {
+    try {
+      const r = await window.aura.restoreDesktopIcons();
+      notify(`שוחזרו ${r.restoredCount || 0} אייקונים מקוריים`);
+    } catch (err) {
+      notify('שגיאה: ' + err.message);
+    }
+  };
+
+  // ==================== 4. Sculptural Objects ====================
+  document.getElementById('objMasterToggle').onchange = (e) =>
+    window.aura.updateConfig({ widgets: { enabled: e.target.checked } });
+  document.getElementById('objClockToggle').onchange = (e) =>
+    window.aura.updateConfig({ widgets: { clock: { enabled: e.target.checked } } });
+  document.getElementById('objTelToggle').onchange = (e) =>
+    window.aura.updateConfig({ widgets: { telemetry: { enabled: e.target.checked } } });
+  document.getElementById('objMediaToggle').onchange = (e) =>
+    window.aura.updateConfig({ widgets: { media: { enabled: e.target.checked } } });
+  document.getElementById('objFocusToggle').onchange = (e) =>
+    window.aura.updateConfig({ widgets: { focus: { enabled: e.target.checked } } });
+
+  let nameTimer = null;
+  document.getElementById('userNameField').addEventListener('input', (e) => {
+    clearTimeout(nameTimer);
+    const v = e.target.value.trim();
+    nameTimer = setTimeout(() => {
+      window.aura.updateConfig({ widgets: { clock: { greetingName: v } } });
+    }, 380);
+  });
+
+  document.getElementById('cityField').onchange = (e) => {
+    const [city, lat, lon] = e.target.value.split('|');
+    window.aura.updateConfig({
+      weather: { city, lat: parseFloat(lat), lon: parseFloat(lon) }
+    });
+    notify(`מזג האוויר עודכן ל${city}`);
+  };
+
+  document.getElementById('arrangeObjectsBtn').onclick = () => {
+    window.AuraUI.sfx.tap();
+    window.aura.updateConfig({
+      widgets: {
+        clock: { x: 0.66, y: 0.10 },
+        telemetry: { x: 0.66, y: 0.36 },
+        media: { x: 0.66, y: 0.61 },
+        focus: { x: 0.36, y: 0.11 }
+      },
+      desktop: {
+        portals: [
+          { id: 'stack-main', title: 'מרחב עבודה ומשחקים', category: 'apps', x: 0.035, y: 0.11, collapsed: false },
+          { id: 'stack-files', title: 'תיקיות ומסמכים', category: 'folders', x: 0.035, y: 0.52, collapsed: false }
+        ]
+      }
+    });
+    notify('כל האובייקטים וה-Stacks סודרו מחדש על המסך');
+  };
+
+  // ==================== 5. Living Shaders ====================
+  document.getElementById('liveShaderToggle').onchange = (e) => {
+    window.AuraUI.sfx.tap();
+    window.aura.updateConfig({ wallpaper: { liveEnabled: e.target.checked } });
+    notify(e.target.checked ? 'שיידר חי הופעל על שולחן העבודה' : 'שיידר חי כובה');
+  };
+
+  document.querySelectorAll('#shaderTabs .pill-tab').forEach((b) => {
+    b.onclick = () => {
+      window.AuraUI.sfx.tap();
+      window.aura.updateConfig({ wallpaper: { preset: b.dataset.wp } });
+    };
+  });
+
+  document.getElementById('shaderSpeed').oninput = (e) =>
+    window.aura.updateConfig({ wallpaper: { speed: Number(e.target.value) / 100 } });
+
+  document.getElementById('exportWpBtn').onclick = async () => {
+    if (!state) return;
+    notify('מייצא טפט 2K ומגדיר ב-Windows...');
+    const url = stageAnim.exportHighResDataUrl(state.config.wallpaper.preset, 2560, 1440);
+    const res = await window.aura.saveStaticWallpaper(url);
+    if (res && res.ok) notify('הטפט החדש הוגדר כרקע של Windows');
+  };
+
+  document.getElementById('darkWinBtn').onclick = async () => {
+    await window.aura.systemAction('set_windows_dark_mode', { dark: true });
+    notify('Windows הועבר למצב כהה');
+  };
+  document.getElementById('lightWinBtn').onclick = async () => {
+    await window.aura.systemAction('set_windows_dark_mode', { dark: false });
+    notify('Windows הועבר למצב בהיר');
+  };
+
+  // ==================== Sync State ====================
+  function syncState(st) {
+    state = st;
+    window.AuraUI.applyThemeVars(st.effectiveTheme, st.config);
+    renderWorlds();
+    renderDockPins();
+    renderIconGallery();
+
+    const cfg = st.config;
+    const eff = st.effectiveTheme;
+
+    document.getElementById('customToggle').checked = !!cfg.customOverrides.enabled;
+    document.getElementById('cAccent1').value = eff.accent;
+    document.getElementById('cAccent2').value = eff.accent2.startsWith('#') ? eff.accent2 : '#38bdf8';
+    document.getElementById('cRadius').value = eff.radiusPx ?? 28;
+    document.getElementById('cGlow').value = Math.round((eff.glowStrength ?? 0.55) * 100);
+    document.getElementById('soundFxToggle').checked = cfg.soundEffects !== false;
+
+    document.getElementById('capsuleToggle').checked = cfg.capsule?.enabled !== false;
+    document.getElementById('dockToggle').checked = !!cfg.dock.enabled;
+    document.getElementById('dockOpenWinsToggle').checked = cfg.dock.showOpenWindows !== false;
+    document.getElementById('dockSizeRange').value = cfg.dock.iconSize || 50;
+    document.getElementById('dockMagRange').value = Math.round((cfg.dock.magnification || 1.38) * 100);
+    document.getElementById('dockDodgeToggle').checked = !!cfg.dock.autoDodgeMaximized;
+    document.getElementById('dockThemedToggle').checked = !!cfg.dock.useThemedIcons;
+
+    document.querySelectorAll('#tbModeTabs .pill-tab').forEach((b) => {
+      b.classList.toggle('active', b.dataset.tb === cfg.taskbar.mode);
+    });
+
+    document.getElementById('hideWinIconsToggle').checked = !cfg.desktop.nativeIconsVisible;
+    document.getElementById('stacksEnabledToggle').checked = !!cfg.desktop.portalsEnabled;
+    document.getElementById('stacksThemedToggle').checked = !!cfg.desktop.portalUseThemedIcons;
+    document.querySelectorAll('#iconStyleTabs .pill-tab').forEach((b) => {
+      b.classList.toggle('active', b.dataset.istyle === cfg.desktop.activeIconPackStyle);
+    });
+
+    document.getElementById('objMasterToggle').checked = !!cfg.widgets.enabled;
+    document.getElementById('objClockToggle').checked = !!cfg.widgets.clock.enabled;
+    document.getElementById('objTelToggle').checked = !!cfg.widgets.telemetry.enabled;
+    document.getElementById('objMediaToggle').checked = !!cfg.widgets.media.enabled;
+    document.getElementById('objFocusToggle').checked = !!cfg.widgets.focus.enabled;
+
+    const nameEl = document.getElementById('userNameField');
+    if (document.activeElement !== nameEl) nameEl.value = cfg.widgets.clock.greetingName || '';
+
+    document.getElementById('liveShaderToggle').checked = !!cfg.wallpaper.liveEnabled;
+    document.querySelectorAll('#shaderTabs .pill-tab').forEach((b) => {
+      b.classList.toggle('active', b.dataset.wp === cfg.wallpaper.preset);
+    });
+    document.getElementById('shaderSpeed').value = Math.round((cfg.wallpaper.speed ?? 1.0) * 100);
+
+    if (st.telemetry) updateRailTelemetry(st.telemetry);
+  }
+
+  function updateRailTelemetry(tel) {
+    const cpu = Math.round(tel.cpu || 0);
+    const ram = Math.round(tel.ramPercent || 0);
+    document.getElementById('railCpu').textContent = `${cpu}%`;
+    document.getElementById('railCpuBar').style.width = `${Math.max(5, cpu)}%`;
+    document.getElementById('railRam').textContent = `${tel.ramUsedGb || 0}/${tel.ramTotalGb || 0}GB`;
+    document.getElementById('railRamBar').style.width = `${Math.max(5, ram)}%`;
+  }
+
+  window.aura.onNavigateTab((tab) => {
+    const map = { themes: 'worlds', worlds: 'worlds', dock: 'shell', icons: 'stacks', widgets: 'objects', wallpapers: 'shaders' };
+    navigate(map[tab] || tab);
+  });
+  window.aura.onAudioPulse((p) => {
+    audioPeak = p || 0;
+  });
+  window.aura.onStateUpdate((st) => syncState(st));
+  window.aura.onTelemetry((tel) => updateRailTelemetry(tel));
+
+  window.aura.getState().then((st) => syncState(st));
+})();

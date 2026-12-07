@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title></title>
+  <link rel="stylesheet" href="shared.css" />
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+    }
+
+    .ai-stage {
+      width: 100%;
+      height: 100%;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .ai-shell {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border-radius: var(--radius, 24px);
+    }
+
+    /* Draggable Top Header */
+    .ai-header {
+      -webkit-app-region: drag;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 13px 15px 11px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .ai-brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+
+    .ai-pulse-orb {
+      width: 26px;
+      height: 26px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent2) 65%, var(--accent)));
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 14px -2px color-mix(in srgb, var(--accent) 60%, transparent);
+      flex-shrink: 0;
+    }
+
+    .ai-title-stack {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .ai-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      line-height: 1.15;
+      color: var(--text);
+    }
+
+    .ai-provider-tag {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--accent);
+      letter-spacing: 0.05em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      direction: ltr;
+      text-align: right;
+    }
+
+    .ai-head-actions {
+      -webkit-app-region: no-drag;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      direction: ltr;
+    }
+
+    .ai-icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      background: rgba(148, 163, 184, 0.08);
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .ai-icon-btn:hover {
+      color: var(--text);
+      background: rgba(148, 163, 184, 0.18);
+      border-color: var(--border);
+    }
+    .ai-icon-btn.active {
+      color: var(--accent);
+      border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+      background: color-mix(in srgb, var(--accent) 14%, transparent);
+    }
+
+    /* Collapsible Cloud Provider Settings Drawer */
+    .ai-settings-drawer {
+      display: none;
+      flex-direction: column;
+      gap: 9px;
+      padding: 12px 15px;
+      background: rgba(0, 0, 0, 0.22);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    body.light-mode .ai-settings-drawer {
+      background: rgba(28, 25, 23, 0.045);
+    }
+    .ai-settings-drawer.open {
+      display: flex;
+    }
+
+    .provider-pills {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .prov-pill {
+      padding: 7px 9px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.06);
+      color: var(--text-muted);
+      font-family: var(--font-hebrew);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: right;
+      transition: all 0.15s ease;
+    }
+    .prov-pill:hover {
+      color: var(--text);
+      border-color: var(--border-hi);
+    }
+    .prov-pill.active {
+      color: var(--text);
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 18%, transparent);
+    }
+
+    .key-config-box {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .key-config-box.visible {
+      display: flex;
+    }
+
+    .key-input-row {
+      display: flex;
+      gap: 6px;
+      direction: ltr;
+    }
+    .key-input {
+      flex: 1;
+      padding: 7px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: rgba(0, 0, 0, 0.25);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      outline: none;
+      user-select: text;
+    }
+    body.light-mode .key-input {
+      background: rgba(255, 255, 255, 0.8);
+    }
+    .key-input:focus {
+      border-color: var(--accent);
+    }
+
+    .key-save-btn {
+      padding: 0 12px;
+      border-radius: 9px;
+      border: none;
+      background: var(--accent);
+      color: #ffffff;
+      font-family: var(--font-hebrew);
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .key-helper-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .free-link-btn {
+      background: none;
+      border: none;
+      color: var(--accent);
+      font-family: var(--font-hebrew);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: underline;
+      padding: 0;
+    }
+
+    /* Chat Messages Scroll Area */
+    .ai-feed {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 14px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .ai-empty-state {
+      margin: auto 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 10px;
+      padding: 10px 8px;
+    }
+
+    .empty-badge {
+      width: 44px;
+      height: 44px;
+      border-radius: 15px;
+      background: color-mix(in srgb, var(--accent) 16%, transparent);
+      border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .empty-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .empty-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.45;
+      max-width: 280px;
+    }
+
+    .quick-prompts {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+      width: 100%;
+      margin-top: 6px;
+    }
+    .prompt-chip {
+      padding: 8px 10px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.06);
+      color: var(--text);
+      font-family: var(--font-hebrew);
+      font-size: 11.5px;
+      font-weight: 500;
+      text-align: right;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .prompt-chip:hover {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 15%, transparent);
+      transform: translateY(-1px);
+    }
+
+    /* Message Bubbles */
+    .msg-row {
+      display: flex;
+      flex-direction: column;
+      max-width: 89%;
+      animation: msgFade 0.18s ease-out;
+    }
+    @keyframes msgFade {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .msg-row.user {
+      align-self: flex-start;
+    }
+    .msg-row.assistant {
+      align-self: flex-end;
+    }
+
+    .msg-bubble {
+      padding: 9px 13px;
+      border-radius: 16px;
+      font-size: 12.8px;
+      line-height: 1.52;
+      white-space: pre-wrap;
+      word-break: break-word;
+      user-select: text;
+      cursor: text;
+    }
+
+    .msg-row.user .msg-bubble {
+      background: var(--accent);
+      color: #ffffff;
+      border-bottom-right-radius: 5px;
+    }
+
+    .msg-row.assistant .msg-bubble {
+      background: rgba(148, 163, 184, 0.1);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-bottom-left-radius: 5px;
+    }
+    body.light-mode .msg-row.assistant .msg-bubble {
+      background: rgba(255, 255, 255, 0.78);
+    }
+    .msg-row.error .msg-bubble {
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+    body.light-mode .msg-row.error .msg-bubble {
+      color: #b91c1c;
+    }
+
+    .msg-tools {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      margin-top: 3px;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+    .msg-row.assistant:hover .msg-tools {
+      opacity: 1;
+    }
+
+    .copy-mini-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--font-hebrew);
+      font-size: 10.5px;
+      cursor: pointer;
+    }
+    .copy-mini-btn:hover {
+      color: var(--text);
+      background: rgba(148, 163, 184, 0.14);
+    }
+
+    .typing-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 2px;
+    }
+    .typing-dots span {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: dotPulse 1.1s infinite ease-in-out;
+    }
+    .typing-dots span:nth-child(2) { animation-delay: 0.18s; }
+    .typing-dots span:nth-child(3) { animation-delay: 0.36s; }
+    @keyframes dotPulse {
+      0%, 80%, 100% { opacity: 0.25; transform: scale(0.85); }
+      40% { opacity: 1; transform: scale(1.15); }
+    }
+
+    /* Composer Input Bar */
+    .ai-composer {
+      padding: 10px 12px 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .ai-input {
+      flex: 1;
+      max-height: 92px;
+      min-height: 38px;
+      resize: none;
+      padding: 9px 12px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: rgba(0, 0, 0, 0.18);
+      color: var(--text);
+      font-family: var(--font-hebrew);
+      font-size: 13px;
+      line-height: 1.4;
+      outline: none;
+      user-select: text;
+      cursor: text;
+      transition: border-color 0.16s ease;
+    }
+    body.light-mode .ai-input {
+      background: rgba(255, 255, 255, 0.72);
+    }
+    .ai-input:focus {
+      border-color: var(--accent);
+    }
+
+    .ai-send-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 13px;
+      border: none;
+      background: var(--accent);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      box-shadow: 0 6px 16px -3px color-mix(in srgb, var(--accent) 55%, transparent);
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .ai-send-btn:hover {
+      transform: scale(1.05);
+    }
+    .ai-send-btn.busy {
+      background: rgba(239, 68, 68, 0.85);
+    }
+  </style>
+</head>
+<body>
+  <div class="ai-stage">
+    <div class="ai-shell aura-surface">
+      <!-- Header -->
+      <div class="ai-header">
+        <div class="ai-brand">
+          <div id="brandOrb" class="ai-pulse-orb"></div>
+          <div class="ai-title-stack">
+            <span class="ai-title">Aura Cloud AI</span>
+            <span id="providerBadge" class="ai-provider-tag">FREE CLOUD • READY</span>
+          </div>
+        </div>
+
+        <div class="ai-head-actions">
+          <button id="aiCloseBtn" class="ai-icon-btn" title="הסתר חלון (Alt+A)"></button>
+          <button id="aiClearBtn" class="ai-icon-btn" title="נקה שיחה"></button>
+          <button id="aiSettingsBtn" class="ai-icon-btn" title="ספק ענן חינמי"></button>
+          <button id="aiPinBtn" class="ai-icon-btn active" title="נעוץ מעל חלונות"></button>
+        </div>
+      </div>
+
+      <!-- Free Cloud Provider Selector Drawer -->
+      <div id="settingsDrawer" class="ai-settings-drawer">
+        <div class="mono-tag" style="color:var(--text-muted);direction:ltr;text-align:right;">CLOUD ENGINE // 100% FREE</div>
+        <div class="provider-pills" id="providerPills">
+          <button class="prov-pill active" data-prov="pollinations">Aura Free Cloud (ללא מפתח)</button>
+          <button class="prov-pill" data-prov="gemini">Google Gemini (חינם)</button>
+          <button class="prov-pill" data-prov="groq">Groq Cloud (חינם)</button>
+          <button class="prov-pill" data-prov="openrouter">OpenRouter (:free)</button>
+        </div>
+
+        <div id="keyConfigBox" class="key-config-box">
+          <div class="key-helper-row">
+            <span id="keyStatusText">נדרש מפתח API חינמי</span>
+            <button id="getFreeKeyBtn" class="free-link-btn">קבל מפתח בחינם</button>
+          </div>
+          <div class="key-input-row">
+            <input type="password" id="apiKeyInput" class="key-input" placeholder="Paste free API key..." />
+            <button id="saveKeyBtn" class="key-save-btn">שמור</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chat Feed -->
+      <div id="chatFeed" class="ai-feed"></div>
+
+      <!-- Input Bar -->
+      <div class="ai-composer">
+        <textarea id="chatInput" class="ai-input" rows="1" placeholder="שאל כל דבר... (Enter לשליחה)"></textarea>
+        <button id="sendBtn" class="ai-send-btn" title="שלח"></button>
+      </div>
+    </div>
+  </div>
+
+  <script src="shared-ui.js"></script>
+  <script>
+    window.AuraUI.initSpecularTracking();
+
+    // Inject crisp custom SVGs (Zero emojis)
+    document.getElementById('brandOrb').innerHTML = window.AuraUI.icon('sparkle', 15);
+    document.getElementById('aiPinBtn').innerHTML = window.AuraUI.icon('pin', 14);
+    document.getElementById('aiSettingsBtn').innerHTML = window.AuraUI.icon('settings', 14);
+    document.getElementById('aiClearBtn').innerHTML = window.AuraUI.icon('trash', 14);
+    document.getElementById('aiCloseBtn').innerHTML = window.AuraUI.icon('minimize', 14);
+    document.getElementById('sendBtn').innerHTML = window.AuraUI.icon('send', 15);
+
+    const chatFeed = document.getElementById('chatFeed');
+    const chatInput = document.getElementById('chatInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const providerBadge = document.getElementById('providerBadge');
+    const settingsDrawer = document.getElementById('settingsDrawer');
+    const keyConfigBox = document.getElementById('keyConfigBox');
+    const apiKeyInput = document.getElementById('apiKeyInput');
+    const keyStatusText = document.getElementById('keyStatusText');
+    const getFreeKeyBtn = document.getElementById('getFreeKeyBtn');
+    const aiPinBtn = document.getElementById('aiPinBtn');
+    const aiSettingsBtn = document.getElementById('aiSettingsBtn');
+
+    let aiSettings = {
+      provider: 'pollinations',
+      alwaysOnTop: true,
+      hasGeminiKey: false,
+      hasGroqKey: false,
+      hasOpenrouterKey: false
+    };
+
+    let messages = [];
+    let activeReqId = null;
+    let streamingBubbleEl = null;
+
+    const PROVIDER_META = {
+      pollinations: { badge: 'AURA FREE CLOUD • NO KEY', url: '' },
+      gemini: { badge: 'GEMINI FLASH • FREE TIER', url: 'https://aistudio.google.com/apikey' },
+      groq: { badge: 'GROQ CLOUD • FREE TIER', url: 'https://console.groq.com/keys' },
+      openrouter: { badge: 'OPENROUTER • FREE MODELS', url: 'https://openrouter.ai/keys' }
+    };
+
+    function escapeHtml(s) {
+      return String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function updateSettingsUi() {
+      const prov = aiSettings.provider || 'pollinations';
+      providerBadge.textContent = PROVIDER_META[prov]?.badge || 'FREE CLOUD • READY';
+      aiPinBtn.classList.toggle('active', !!aiSettings.alwaysOnTop);
+
+      document.querySelectorAll('#providerPills .prov-pill').forEach((b) => {
+        b.classList.toggle('active', b.dataset.prov === prov);
+      });
+
+      if (prov === 'pollinations') {
+        keyConfigBox.classList.remove('visible');
+      } else {
+        keyConfigBox.classList.add('visible');
+        const hasKey =
+          (prov === 'gemini' && aiSettings.hasGeminiKey) ||
+          (prov === 'groq' && aiSettings.hasGroqKey) ||
+          (prov === 'openrouter' && aiSettings.hasOpenrouterKey);
+        keyStatusText.textContent = hasKey ? 'מפתח שמור ומוכן לשימוש' : 'הזן מפתח חינמי לספק זה:';
+        apiKeyInput.placeholder = hasKey ? '•••••••••••••••• (שמור)' : 'הדבק מפתח חינמי...';
+      }
+    }
+
+    function renderFeed() {
+      chatFeed.innerHTML = '';
+      if (messages.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'ai-empty-state';
+        empty.innerHTML = `
+          <div class="empty-badge">${window.AuraUI.icon('sparkle', 22)}</div>
+          <div class="empty-title">Aura Cloud AI — חינם ומהיר</div>
+          <div class="empty-sub">עוזר חכם בענן שזמין תמיד בלחיצה מהדוק או עם קיצור המקלדת Alt + A, ללא צורך במודל כבד על המחשב.</div>
+          <div class="quick-prompts">
+            <button class="prompt-chip" data-q="נסח לי הודעה קצרה, ברורה ומקצועית בנושא: ">ניסוח הודעה מהירה</button>
+            <button class="prompt-chip" data-q="תן לי 3 רעיונות יצירתיים וחכמים לשיפור יום העבודה שלי">רעיונות ופרודוקטיביות</button>
+            <button class="prompt-chip" data-q="הסבר לי בצורה פשוטה ותמציתית איך עובד: ">הסבר מושג בפשטות</button>
+            <button class="prompt-chip" data-q="כתוב לי סקריפט קצר או פקודה מועילה ב-Windows עבור: ">עזרה בקוד ומחשב</button>
+          </div>
+        `;
+        empty.querySelectorAll('.prompt-chip').forEach((chip) => {
+          chip.addEventListener('click', () => {
+            window.AuraUI.sfx.tap();
+            const q = chip.dataset.q;
+            if (q.endsWith(': ')) {
+              chatInput.value = q;
+              chatInput.focus();
+            } else {
+              sendUserMessage(q);
+            }
+          });
+        });
+        chatFeed.appendChild(empty);
+        return;
+      }
+
+      messages.forEach((m) => {
+        appendMessageDom(m);
+      });
+      chatFeed.scrollTop = chatFeed.scrollHeight;
+    }
+
+    function appendMessageDom(m) {
+      const row = document.createElement('div');
+      row.className = `msg-row ${m.role}${m.isError ? ' error' : ''}`;
+
+      const bubble = document.createElement('div');
+      bubble.className = 'msg-bubble';
+      bubble.dir = 'auto';
+
+      if (m.pending && !m.content) {
+        bubble.innerHTML = `<span class="typing-dots"><span></span><span></span><span></span></span>`;
+      } else {
+        bubble.textContent = m.content;
+      }
+      row.appendChild(bubble);
+
+      if (m.role === 'assistant' && !m.isError) {
+        const tools = document.createElement('div');
+        tools.className = 'msg-tools';
+        const copyBtn = document.createElement('button');
+        copyBtn.className = 'copy-mini-btn';
+        copyBtn.innerHTML = `${window.AuraUI.icon('copy', 11)} <span>העתק</span>`;
+        copyBtn.addEventListener('click', () => {
+          navigator.clipboard.writeText(m.content || '');
+          copyBtn.querySelector('span').textContent = 'הועתק';
+          setTimeout(() => {
+            copyBtn.querySelector('span').textContent = 'העתק';
+          }, 1400);
+        });
+        tools.appendChild(copyBtn);
+        row.appendChild(tools);
+      }
+
+      chatFeed.appendChild(row);
+      return bubble;
+    }
+
+    function setBusyUi(busy) {
+      sendBtn.classList.toggle('busy', busy);
+      sendBtn.innerHTML = window.AuraUI.icon(busy ? 'close' : 'send', 15);
+      sendBtn.title = busy ? 'עצור תשובה' : 'שלח';
+    }
+
+    async function sendUserMessage(rawText) {
+      const text = (rawText ?? chatInput.value).trim();
+      if (!text || activeReqId) return;
+
+      window.AuraUI.sfx.tap();
+      chatInput.value = '';
+      chatInput.style.height = '38px';
+
+      if (messages.length === 0) chatFeed.innerHTML = '';
+
+      const userMsg = { role: 'user', content: text };
+      messages.push(userMsg);
+      appendMessageDom(userMsg);
+
+      const reqId = 'req-' + Date.now();
+      activeReqId = reqId;
+      setBusyUi(true);
+
+      const botMsg = { role: 'assistant', content: '', pending: true, reqId };
+      messages.push(botMsg);
+      streamingBubbleEl = appendMessageDom(botMsg);
+      chatFeed.scrollTop = chatFeed.scrollHeight;
+
+      const historyPayload = messages
+        .filter((x) => !x.pending && !x.isError && x.content)
+        .map((x) => ({ role: x.role, content: x.content }));
+
+      const res = await window.aura.sendAiChat({ reqId, messages: historyPayload });
+      if (res && res.aborted) {
+        botMsg.pending = false;
+        if (!botMsg.content) {
+          messages.pop();
+          renderFeed();
+        }
+      }
+      activeReqId = null;
+      streamingBubbleEl = null;
+      setBusyUi(false);
+    }
+
+    window.aura.onAiStream((pkt) => {
+      if (!pkt || pkt.reqId !== activeReqId) return;
+      const botMsg = messages.find((m) => m.reqId === pkt.reqId);
+      if (!botMsg) return;
+
+      if (pkt.error) {
+        botMsg.pending = false;
+        botMsg.isError = true;
+        botMsg.content = pkt.error;
+        renderFeed();
+        return;
+      }
+
+      if (pkt.modelLabel) {
+        providerBadge.textContent = pkt.modelLabel.toUpperCase();
+      }
+
+      if (typeof pkt.fullText === 'string') {
+        botMsg.content = pkt.fullText;
+        botMsg.pending = false;
+        if (streamingBubbleEl) {
+          streamingBubbleEl.textContent = botMsg.content;
+          chatFeed.scrollTop = chatFeed.scrollHeight;
+        }
+      }
+
+      if (pkt.done) {
+        botMsg.pending = false;
+        renderFeed();
+      }
+    });
+
+    sendBtn.addEventListener('click', () => {
+      if (activeReqId) {
+        window.aura.abortAiChat(activeReqId);
+        activeReqId = null;
+        setBusyUi(false);
+        return;
+      }
+      sendUserMessage();
+    });
+
+    chatInput.addEventListener('input', () => {
+      chatInput.style.height = '38px';
+      chatInput.style.height = Math.min(92, chatInput.scrollHeight) + 'px';
+    });
+
+    chatInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendUserMessage();
+      } else if (e.key === 'Escape') {
+        window.aura.hideAiWindow();
+      }
+    });
+
+    document.getElementById('aiCloseBtn').addEventListener('click', () => {
+      window.AuraUI.sfx.tap();
+      window.aura.hideAiWindow();
+    });
+
+    document.getElementById('aiClearBtn').addEventListener('click', () => {
+      window.AuraUI.sfx.tap();
+      if (activeReqId) window.aura.abortAiChat(activeReqId);
+      activeReqId = null;
+      messages = [];
+      setBusyUi(false);
+      renderFeed();
+    });
+
+    aiPinBtn.addEventListener('click', async () => {
+      window.AuraUI.sfx.tap();
+      const res = await window.aura.setAiAlwaysOnTop(!aiSettings.alwaysOnTop);
+      aiSettings.alwaysOnTop = !!res.alwaysOnTop;
+      updateSettingsUi();
+    });
+
+    aiSettingsBtn.addEventListener('click', () => {
+      window.AuraUI.sfx.tap();
+      settingsDrawer.classList.toggle('open');
+      aiSettingsBtn.classList.toggle('active', settingsDrawer.classList.contains('open'));
+    });
+
+    document.querySelectorAll('#providerPills .prov-pill').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        window.AuraUI.sfx.tap();
+        const prov = btn.dataset.prov;
+        const res = await window.aura.saveAiSettings({ provider: prov });
+        aiSettings = { ...aiSettings, ...res };
+        apiKeyInput.value = '';
+        updateSettingsUi();
+      });
+    });
+
+    getFreeKeyBtn.addEventListener('click', () => {
+      const url = PROVIDER_META[aiSettings.provider]?.url;
+      if (url) window.aura.openExternalUrl(url);
+    });
+
+    document.getElementById('saveKeyBtn').addEventListener('click', async () => {
+      const val = apiKeyInput.value.trim();
+      if (!val) return;
+      window.AuraUI.sfx.tap();
+      const patch = { provider: aiSettings.provider };
+      if (aiSettings.provider === 'gemini') patch.geminiKey = val;
+      else if (aiSettings.provider === 'groq') patch.groqKey = val;
+      else if (aiSettings.provider === 'openrouter') patch.openrouterKey = val;
+
+      const res = await window.aura.saveAiSettings(patch);
+      aiSettings = { ...aiSettings, ...res };
+      apiKeyInput.value = '';
+      updateSettingsUi();
+      settingsDrawer.classList.remove('open');
+      aiSettingsBtn.classList.remove('active');
+    });
+
+    window.aura.onAiShown(() => {
+      chatInput.focus();
+    });
+
+    window.aura.onStateUpdate((st) => {
+      window.AuraUI.applyThemeVars(st.effectiveTheme, st.config);
+      if (st.config?.ai?.provider) {
+        aiSettings.provider = st.config.ai.provider;
+        updateSettingsUi();
+      }
+    });
+
+    Promise.all([window.aura.getState(), window.aura.getAiSettings()]).then(([st, s]) => {
+      window.AuraUI.applyThemeVars(st.effectiveTheme, st.config);
+      aiSettings = { ...aiSettings, ...s };
+      updateSettingsUi();
+      renderFeed();
+    });
+  </script>
+</body>
+</html>

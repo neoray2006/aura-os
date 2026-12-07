@@ -1,0 +1,1622 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title></title>
+  <link rel="stylesheet" href="shared.css" />
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+      position: relative;
+    }
+
+    #wallpaperCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    #desktopStage {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .spatial-object {
+      position: absolute;
+      pointer-events: auto;
+      cursor: grab;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+    }
+    .spatial-object:active {
+      cursor: grabbing;
+    }
+    .spatial-object.dragging {
+      transform: scale(1.025);
+      border-color: var(--accent) !important;
+      z-index: 60;
+      transition: none;
+    }
+
+    /* Subtle hover grip pill instead of robotic header text */
+    .grip-indicator {
+      width: 28px;
+      height: 3.5px;
+      border-radius: 99px;
+      background: rgba(148, 163, 184, 0.25);
+      margin: 0 auto 8px;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+    .spatial-object:hover .grip-indicator {
+      opacity: 1;
+    }
+
+    /* ==================== 1. Sculptural Timepiece & Atmosphere ==================== */
+    .timepiece-obj {
+      width: 344px;
+      padding: 18px 24px 22px;
+    }
+
+    .time-hero-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      direction: ltr;
+    }
+
+    .time-digits {
+      font-size: 74px;
+      font-weight: 200;
+      line-height: 0.92;
+      letter-spacing: -0.045em;
+      color: var(--text);
+    }
+    body.lang-dotmatrix .time-digits {
+      font-size: 62px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    body.lang-editorial .time-digits {
+      font-weight: 300;
+    }
+
+    .weather-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.1);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .weather-pill svg {
+      color: var(--accent);
+    }
+
+    .time-meta-row {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .date-hebrew {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .greeting-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .live-beacon {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+      flex-shrink: 0;
+    }
+
+    /* ==================== 2. Bento System Core ==================== */
+    .telemetry-obj {
+      width: 344px;
+      padding: 16px 20px 20px;
+    }
+
+    .bento-top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      direction: ltr;
+    }
+
+    .spline-box {
+      position: relative;
+      height: 54px;
+      border-radius: 16px;
+      background: rgba(0, 0, 0, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+    body.light-mode .spline-box {
+      background: rgba(28, 25, 23, 0.04);
+      border-color: rgba(28, 25, 23, 0.07);
+    }
+
+    #cpuSplineCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .bento-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      direction: ltr;
+    }
+
+    .metric-cell {
+      padding: 10px 11px;
+      border-radius: 16px;
+      background: rgba(148, 163, 184, 0.06);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .metric-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+    .metric-num {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .metric-bar {
+      height: 3.5px;
+      border-radius: 99px;
+      background: rgba(148, 163, 184, 0.2);
+      overflow: hidden;
+    }
+    .metric-bar > div {
+      height: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* ==================== 3. Sonic Audio-Reactive Deck & Per-App Mixer ==================== */
+    .sonic-obj {
+      width: 356px;
+      padding: 15px 18px 18px;
+    }
+
+    .sonic-visualizer-box {
+      position: relative;
+      height: 54px;
+      border-radius: 16px;
+      background: rgba(0, 0, 0, 0.22);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      padding: 9px 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 11px;
+    }
+    body.light-mode .sonic-visualizer-box {
+      background: rgba(28, 25, 23, 0.045);
+      border-color: rgba(28, 25, 23, 0.08);
+    }
+
+    .sonic-meta {
+      min-width: 0;
+      flex: 1;
+    }
+    .sonic-kicker {
+      color: var(--accent);
+      margin-bottom: 2px;
+    }
+    .sonic-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #sonicSpecCanvas {
+      width: 98px;
+      height: 34px;
+      flex-shrink: 0;
+    }
+
+    /* Master Volume Strip */
+    .master-vol-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 14px;
+      background: rgba(148, 163, 184, 0.06);
+      border: 1px solid var(--border);
+      margin-bottom: 10px;
+      direction: ltr;
+    }
+
+    .vol-step-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.08);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 0.16s ease;
+    }
+    .vol-step-btn:hover {
+      background: rgba(148, 163, 184, 0.2);
+      border-color: var(--border-hi);
+      transform: scale(1.06);
+    }
+    .vol-step-btn.muted {
+      background: rgba(239, 68, 68, 0.2);
+      border-color: rgba(239, 68, 68, 0.65);
+      color: #f87171;
+    }
+
+    .aura-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      flex: 1;
+      height: 5px;
+      border-radius: 99px;
+      background: rgba(148, 163, 184, 0.24);
+      outline: none;
+      cursor: pointer;
+    }
+    .aura-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 65%, transparent);
+      cursor: pointer;
+      transition: transform 0.14s ease;
+    }
+    .aura-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+    }
+
+    .vol-pct-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      min-width: 34px;
+      text-align: right;
+      color: var(--text);
+    }
+
+    .sonic-transport {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      direction: ltr;
+      margin-bottom: 10px;
+    }
+
+    .transport-cluster {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .sonic-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.07);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .sonic-btn:hover {
+      background: rgba(148, 163, 184, 0.18);
+      transform: scale(1.07);
+    }
+    .sonic-btn.play-center {
+      width: 40px;
+      height: 40px;
+      background: var(--accent);
+      color: #ffffff;
+      border-color: transparent;
+      box-shadow: 0 8px 22px -4px color-mix(in srgb, var(--accent) 55%, transparent);
+    }
+
+    .mixer-toggle-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.07);
+      color: var(--text);
+      font-family: var(--font-hebrew);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      direction: rtl;
+      transition: all 0.16s ease;
+    }
+    .mixer-toggle-pill:hover,
+    .mixer-toggle-pill.open {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 18%, transparent);
+    }
+
+    /* Per-App Audio Mixer Panel */
+    .app-mixer-panel {
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+      margin-bottom: 10px;
+      display: none;
+      flex-direction: column;
+      gap: 7px;
+      max-height: 176px;
+      overflow-y: auto;
+    }
+    .app-mixer-panel.open {
+      display: flex;
+    }
+
+    .app-audio-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 12px;
+      background: rgba(0, 0, 0, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      direction: ltr;
+      transition: border-color 0.16s ease, opacity 0.16s ease;
+    }
+    body.light-mode .app-audio-row {
+      background: rgba(28, 25, 23, 0.04);
+      border-color: rgba(28, 25, 23, 0.07);
+    }
+    .app-audio-row.is-muted {
+      opacity: 0.68;
+      border-color: rgba(239, 68, 68, 0.32);
+    }
+
+    .app-audio-ico {
+      position: relative;
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.06);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .app-audio-ico img {
+      width: 20px;
+      height: 20px;
+      object-fit: contain;
+      border-radius: 5px;
+    }
+    .app-live-dot {
+      position: absolute;
+      bottom: -2px;
+      right: -2px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 6px #22c55e;
+    }
+
+    .app-audio-info {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .app-audio-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .app-audio-name {
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--text);
+    }
+    .app-audio-pct {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    .app-mute-toggle {
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.09);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 0.15s ease;
+    }
+    .app-mute-toggle:hover {
+      border-color: var(--accent);
+      background: rgba(148, 163, 184, 0.2);
+    }
+    .app-mute-toggle.muted {
+      background: rgba(239, 68, 68, 0.22);
+      border-color: rgba(239, 68, 68, 0.65);
+      color: #f87171;
+    }
+
+    .mixer-empty {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      text-align: center;
+      padding: 8px 4px;
+      direction: rtl;
+    }
+
+    .synth-modes {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      direction: ltr;
+    }
+    .synth-chip {
+      padding: 6px 4px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 700;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .synth-chip:hover {
+      color: var(--text);
+      border-color: var(--border-hi);
+    }
+    .synth-chip.active {
+      background: color-mix(in srgb, var(--accent) 22%, transparent);
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    /* ==================== 4. Focus & Editorial Note Capsule ==================== */
+    .focus-obj {
+      width: 300px;
+      padding: 16px 20px 20px;
+    }
+
+    .focus-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      border-radius: 18px;
+      background: rgba(148, 163, 184, 0.07);
+      border: 1px solid var(--border);
+      margin-bottom: 12px;
+      direction: ltr;
+    }
+    .pomo-digits {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .focus-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .editorial-pad {
+      width: 100%;
+      min-height: 82px;
+      resize: none;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: rgba(0, 0, 0, 0.15);
+      color: var(--text);
+      padding: 11px 13px;
+      font-family: var(--font-hebrew);
+      font-size: 13px;
+      line-height: 1.5;
+      outline: none;
+      user-select: text;
+      cursor: text;
+      transition: border-color 0.18s ease;
+    }
+    body.light-mode .editorial-pad {
+      background: rgba(255, 255, 255, 0.6);
+    }
+    .editorial-pad:focus {
+      border-color: var(--accent);
+    }
+
+    /* ==================== 5. Magnetic App Stacks (Portals) ==================== */
+    .stack-card {
+      width: 308px;
+      padding: 14px 16px 16px;
+      transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1), padding 0.25s ease;
+    }
+    .stack-card.collapsed {
+      width: 224px;
+      padding: 10px 16px;
+      border-radius: 999px;
+    }
+
+    .stack-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 10px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .stack-card.collapsed .stack-header {
+      padding-bottom: 0;
+      margin-bottom: 0;
+      border-bottom: none;
+    }
+    .stack-card.collapsed .stack-grid,
+    .stack-card.collapsed .grip-indicator {
+      display: none;
+    }
+
+    .stack-title-group {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+    .stack-orb {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+      flex-shrink: 0;
+    }
+    .stack-title {
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .stack-count {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 99px;
+      background: rgba(148, 163, 184, 0.12);
+      color: var(--text-muted);
+    }
+
+    .stack-toggle {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(148, 163, 184, 0.08);
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .stack-toggle:hover {
+      background: rgba(148, 163, 184, 0.2);
+      color: var(--text);
+    }
+    .stack-card.collapsed .stack-toggle {
+      transform: rotate(90deg);
+    }
+
+    .stack-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      max-height: 232px;
+      overflow-y: auto;
+      padding-top: 2px;
+    }
+
+    .stack-app {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 4px;
+      border-radius: 16px;
+      cursor: pointer;
+      transition: background 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+      text-align: center;
+    }
+    .stack-app:hover {
+      background: rgba(148, 163, 184, 0.12);
+      transform: translateY(-2.5px);
+    }
+    .stack-icon-plate {
+      width: 44px;
+      height: 44px;
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 5px;
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.25);
+    }
+    body.light-mode .stack-icon-plate {
+      background: rgba(255, 255, 255, 0.8);
+      border-color: rgba(28, 25, 23, 0.08);
+      box-shadow: 0 4px 10px rgba(28, 25, 23, 0.08);
+    }
+    .stack-icon-plate.full-bleed {
+      padding: 0;
+      background: transparent;
+      border: none;
+    }
+    .stack-icon-plate img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      border-radius: 9px;
+      pointer-events: none;
+    }
+    .stack-app-name {
+      font-size: 10.5px;
+      font-weight: 500;
+      line-height: 1.22;
+      max-width: 64px;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      word-break: normal;
+      overflow-wrap: break-word;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="wallpaperCanvas"></canvas>
+
+  <div id="desktopStage">
+    <!-- 1. Sculptural Timepiece & Atmosphere -->
+    <div id="widgetClock" class="spatial-object aura-surface timepiece-obj desktop-interactive" data-drag-kind="widget" data-drag-key="clock" style="display:none;">
+      <div class="grip-indicator"></div>
+      <div class="time-hero-row">
+        <div id="clockTime" class="time-digits num-display dot-capable">00:00</div>
+        <div class="weather-pill">
+          <span id="weatherSvgSlot"></span>
+          <span id="weatherTempText" class="num-display">23°</span>
+        </div>
+      </div>
+      <div class="time-meta-row">
+        <div>
+          <div id="clockDate" class="date-hebrew"></div>
+          <div id="clockGreeting" class="greeting-sub"></div>
+        </div>
+        <div class="live-beacon" title="Aura Spatial Sync"></div>
+      </div>
+    </div>
+
+    <!-- 2. Bento System Core -->
+    <div id="widgetTelemetry" class="spatial-object aura-surface telemetry-obj desktop-interactive" data-drag-kind="widget" data-drag-key="telemetry" style="display:none;">
+      <div class="grip-indicator"></div>
+      <div class="bento-top-bar">
+        <span class="mono-tag" style="color:var(--accent);">SYS.CORE // PULSE</span>
+        <span id="uptimeBadge" class="mono-tag" style="color:var(--text-muted);">UP 00H 00M</span>
+      </div>
+      <div class="spline-box">
+        <canvas id="cpuSplineCanvas" width="302" height="54"></canvas>
+      </div>
+      <div class="bento-metrics">
+        <div class="metric-cell">
+          <div class="metric-head"><span class="mono-tag">CPU</span></div>
+          <div id="cpuNum" class="metric-num num-display dot-capable">0%</div>
+          <div class="metric-bar"><div id="cpuBar" style="width:10%"></div></div>
+        </div>
+        <div class="metric-cell">
+          <div class="metric-head"><span class="mono-tag">RAM</span></div>
+          <div id="ramNum" class="metric-num num-display dot-capable">0%</div>
+          <div class="metric-bar"><div id="ramBar" style="width:45%"></div></div>
+        </div>
+        <div class="metric-cell">
+          <div class="metric-head"><span class="mono-tag">SSD</span></div>
+          <div id="diskNum" class="metric-num num-display dot-capable">0%</div>
+          <div class="metric-bar"><div id="diskBar" style="width:65%"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Audio-Reactive Sonic Deck & Per-App Audio Mixer -->
+    <div id="widgetMedia" class="spatial-object aura-surface sonic-obj desktop-interactive" data-drag-kind="widget" data-drag-key="media" style="display:none;">
+      <div class="grip-indicator"></div>
+      <div class="sonic-visualizer-box">
+        <div class="sonic-meta">
+          <div id="sonicKicker" class="sonic-kicker mono-tag">SONIC ENGINE</div>
+          <div id="sonicTitle" class="sonic-title">שליטה חיה בסאונד ואפליקציות</div>
+        </div>
+        <canvas id="sonicSpecCanvas" width="98" height="34"></canvas>
+      </div>
+
+      <!-- Real CoreAudio Master Volume Control -->
+      <div class="master-vol-row">
+        <button class="vol-step-btn" id="masterMuteBtn" title="השתק / הפעל שמע ראשי"></button>
+        <button class="vol-step-btn" id="sVolDown" title="הנמך עוצמה (-6%)"></button>
+        <input type="range" id="masterVolSlider" class="aura-slider" min="0" max="100" value="75" />
+        <button class="vol-step-btn" id="sVolUp" title="הגבר עוצמה (+6%)"></button>
+        <span id="masterVolPct" class="vol-pct-label">75%</span>
+      </div>
+
+      <!-- Media Transport + Per-App Mixer Toggle -->
+      <div class="sonic-transport">
+        <div class="transport-cluster">
+          <button class="sonic-btn" data-sys="media_prev" id="sPrev" title="הקודם"></button>
+          <button class="sonic-btn play-center" data-sys="media_play_pause" id="sPlay" title="נגן / השהה"></button>
+          <button class="sonic-btn" data-sys="media_next" id="sNext" title="הבא"></button>
+        </div>
+        <button class="mixer-toggle-pill open" id="toggleMixerBtn" title="שליטה בשמע לכל אפליקציה בנפרד">
+          <span id="mixerIcoSlot"></span>
+          <span id="mixerBtnLabel">אפליקציות</span>
+        </button>
+      </div>
+
+      <!-- Per-App Audio Mixer List -->
+      <div id="appMixerPanel" class="app-mixer-panel open"></div>
+
+      <div class="synth-modes" id="synthModes">
+        <button class="synth-chip active" data-sound="off">SYNTH OFF</button>
+        <button class="synth-chip" data-sound="lofi">TAPE</button>
+        <button class="synth-chip" data-sound="rain">RAIN</button>
+        <button class="synth-chip" data-sound="space">DRONE</button>
+      </div>
+    </div>
+
+    <!-- 4. Focus & Editorial Note Capsule -->
+    <div id="widgetFocus" class="spatial-object aura-surface focus-obj desktop-interactive" data-drag-kind="widget" data-drag-key="focus" style="display:none;">
+      <div class="grip-indicator"></div>
+      <div class="focus-bar">
+        <div>
+          <div class="mono-tag" style="color:var(--text-muted);margin-bottom:2px;">FOCUS SESSION</div>
+          <div id="pomoDigits" class="pomo-digits num-display dot-capable">25:00</div>
+        </div>
+        <div class="focus-actions">
+          <button id="pomoStartBtn" class="sonic-btn" style="width:34px;height:34px;" title="התחל / השהה"></button>
+          <button id="pomoResetBtn" class="sonic-btn" style="width:34px;height:34px;" title="אפס"></button>
+        </div>
+      </div>
+      <textarea id="editorialPad" class="editorial-pad" placeholder="כתוב מחשבה, משימה או תזכורת במרחב שלך..."></textarea>
+    </div>
+
+    <!-- 5. Magnetic App Stacks -->
+    <div id="portalsContainer"></div>
+  </div>
+
+  <script src="shared-ui.js"></script>
+  <script>
+    window.AuraUI.initSpecularTracking();
+
+    let appState = null;
+    let lastIgnore = true;
+    let audioPeak = 0;
+    let smoothAudio = 0;
+    let cpuHistory = Array(38).fill(12);
+    let lastWeatherKey = '';
+
+    // Inject crisp custom SVGs (Zero emojis)
+    document.getElementById('weatherSvgSlot').innerHTML = window.AuraUI.icon('sun', 16);
+    document.getElementById('masterMuteBtn').innerHTML = window.AuraUI.icon('volUp', 15);
+    document.getElementById('sVolDown').innerHTML = window.AuraUI.icon('minimize', 14);
+    document.getElementById('sPrev').innerHTML = window.AuraUI.icon('prev', 14);
+    document.getElementById('sPlay').innerHTML = window.AuraUI.icon('play', 16);
+    document.getElementById('sNext').innerHTML = window.AuraUI.icon('next', 14);
+    document.getElementById('sVolUp').innerHTML = window.AuraUI.icon('plus', 14);
+    document.getElementById('mixerIcoSlot').innerHTML = window.AuraUI.icon('sliders', 14);
+    document.getElementById('pomoStartBtn').innerHTML = window.AuraUI.icon('play', 14);
+    document.getElementById('pomoResetBtn').innerHTML = window.AuraUI.icon('reset', 14);
+
+    // Wallpaper Animator (Audio-Reactive!)
+    const wpCanvas = document.getElementById('wallpaperCanvas');
+    function syncWpSize() {
+      wpCanvas.width = window.innerWidth;
+      wpCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', () => {
+      syncWpSize();
+      layoutObjects();
+    });
+    syncWpSize();
+
+    const wpAnimator = window.AuraUI.createWallpaperAnimator(wpCanvas, () => ({
+      enabled: !!(appState && appState.config.wallpaper.liveEnabled),
+      preset: appState?.config?.wallpaper?.preset || 'aether',
+      speed: appState?.config?.wallpaper?.speed ?? 1.0,
+      audioPeak: smoothAudio
+    }));
+    wpAnimator.start();
+
+    // Click-through forwarding
+    function setIgnore(ig) {
+      if (lastIgnore !== ig) {
+        lastIgnore = ig;
+        window.aura.setIgnoreMouse('desktop', ig);
+      }
+    }
+
+    window.addEventListener('mousemove', (e) => {
+      if (dragCtx) {
+        setIgnore(false);
+        return;
+      }
+      const over = !!(e.target && e.target.closest && e.target.closest('.desktop-interactive'));
+      setIgnore(!over);
+    });
+
+    // ==================== Free Anywhere-Drag Engine ====================
+    let dragCtx = null;
+
+    document.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button, textarea, input, .stack-app')) return;
+      const obj = e.target.closest('.spatial-object[data-drag-kind]');
+      if (!obj) return;
+
+      const rect = obj.getBoundingClientRect();
+      dragCtx = {
+        obj,
+        kind: obj.dataset.dragKind,
+        key: obj.dataset.dragKey,
+        ox: e.clientX - rect.left,
+        oy: e.clientY - rect.top
+      };
+      obj.classList.add('dragging');
+      e.preventDefault();
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!dragCtx) return;
+      const maxW = window.innerWidth - dragCtx.obj.offsetWidth - 10;
+      const maxH = window.innerHeight - dragCtx.obj.offsetHeight - 10;
+      const nx = Math.max(10, Math.min(maxW, e.clientX - dragCtx.ox));
+      const ny = Math.max(10, Math.min(maxH, e.clientY - dragCtx.oy));
+      dragCtx.obj.style.left = nx + 'px';
+      dragCtx.obj.style.top = ny + 'px';
+      dragCtx.rx = nx / window.innerWidth;
+      dragCtx.ry = ny / window.innerHeight;
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (!dragCtx) return;
+      const d = dragCtx;
+      dragCtx = null;
+      d.obj.classList.remove('dragging');
+      if (typeof d.rx === 'number' && appState) {
+        if (d.kind === 'widget') {
+          window.aura.updateConfig({
+            widgets: {
+              [d.key]: {
+                x: Math.round(d.rx * 1000) / 1000,
+                y: Math.round(d.ry * 1000) / 1000
+              }
+            }
+          });
+        } else if (d.kind === 'portal') {
+          const next = (appState.config.desktop.portals || []).map((p) =>
+            p.id === d.key
+              ? { ...p, x: Math.round(d.rx * 1000) / 1000, y: Math.round(d.ry * 1000) / 1000 }
+              : p
+          );
+          window.aura.updateConfig({ desktop: { portals: next } });
+        }
+      }
+    });
+
+    // ==================== 1. Timepiece & Weather ====================
+    function updateTimepiece() {
+      if (!appState) return;
+      const cfg = appState.config.widgets.clock;
+      const now = new Date();
+      let h = now.getHours();
+      const m = String(now.getMinutes()).padStart(2, '0');
+      const s = String(now.getSeconds()).padStart(2, '0');
+
+      const timeStr = cfg.use24h
+        ? `${String(h).padStart(2, '0')}:${m}${cfg.showSeconds ? ':' + s : ''}`
+        : `${h % 12 || 12}:${m}`;
+      document.getElementById('clockTime').textContent = timeStr;
+
+      try {
+        document.getElementById('clockDate').textContent = new Intl.DateTimeFormat('he-IL', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long'
+        }).format(now);
+      } catch (_) {}
+
+      const hr = now.getHours();
+      let greet = 'לילה שקט ונעים';
+      if (hr >= 5 && hr < 12) greet = 'בוקר מואר ויצירתי';
+      else if (hr >= 12 && hr < 17) greet = 'צהריים ממוקדים';
+      else if (hr >= 17 && hr < 22) greet = 'ערב נעים ורגוע';
+
+      const suffix = cfg.greetingName ? `, ${cfg.greetingName}` : '';
+      const city = appState.config.weather?.city || 'תל אביב';
+      document.getElementById('clockGreeting').textContent = `${greet}${suffix} • ${city}`;
+    }
+    setInterval(updateTimepiece, 1000);
+
+    async function refreshWeather() {
+      if (!appState || !appState.config.weather) return;
+      const w = appState.config.weather;
+      const key = `${w.lat},${w.lon}`;
+      if (key === lastWeatherKey) return;
+      lastWeatherKey = key;
+
+      try {
+        const res = await fetch(
+          `https://api.open-meteo.com/v1/forecast?latitude=${w.lat}&longitude=${w.lon}&current_weather=true`
+        );
+        if (res.ok) {
+          const json = await res.json();
+          const cw = json.current_weather;
+          if (cw) {
+            document.getElementById('weatherTempText').textContent = `${Math.round(cw.temperature)}°`;
+            let ico = 'sun';
+            if (cw.weathercode >= 1 && cw.weathercode <= 48) ico = 'cloud';
+            else if (cw.weathercode >= 51) ico = 'rain';
+            else if (cw.is_day === 0) ico = 'moon';
+            document.getElementById('weatherSvgSlot').innerHTML = window.AuraUI.icon(ico, 16);
+          }
+        }
+      } catch (_) {}
+    }
+
+    // ==================== 2. Bento System Core ====================
+    function renderTelemetry(tel) {
+      if (!tel) return;
+      if (typeof tel.audioPeak === 'number') audioPeak = tel.audioPeak;
+
+      const cpu = Math.round(tel.cpu || 0);
+      const ram = Math.round(tel.ramPercent || 0);
+      const disk = Math.round(tel.diskPercent || 0);
+
+      document.getElementById('cpuNum').textContent = `${cpu}%`;
+      document.getElementById('ramNum').textContent = `${ram}%`;
+      document.getElementById('diskNum').textContent = `${disk}%`;
+
+      document.getElementById('cpuBar').style.width = `${Math.max(6, cpu)}%`;
+      document.getElementById('ramBar').style.width = `${Math.max(6, ram)}%`;
+      document.getElementById('diskBar').style.width = `${Math.max(6, disk)}%`;
+
+      const hrs = String(Math.floor((tel.uptimeSec || 0) / 3600)).padStart(2, '0');
+      const mins = String(Math.floor(((tel.uptimeSec || 0) % 3600) / 60)).padStart(2, '0');
+      document.getElementById('uptimeBadge').textContent = `UP ${hrs}H ${mins}M`;
+
+      if (tel.mediaTitle) {
+        document.getElementById('sonicKicker').textContent = `${(tel.mediaApp || 'PLAYING').toUpperCase()} // LIVE`;
+        document.getElementById('sonicTitle').textContent = tel.mediaTitle;
+      }
+
+      if (typeof tel.masterVolume === 'number' && !isDraggingMasterVol) {
+        syncMasterVolumeUi(tel.masterVolume, !!tel.masterMuted);
+      }
+
+      cpuHistory.push(cpu);
+      if (cpuHistory.length > 38) cpuHistory.shift();
+      drawCpuSpline();
+    }
+
+    function drawCpuSpline() {
+      const c = document.getElementById('cpuSplineCanvas');
+      if (!c) return;
+      const ctx = c.getContext('2d');
+      const w = c.width;
+      const h = c.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const st = getComputedStyle(document.documentElement);
+      const col1 = st.getPropertyValue('--accent').trim() || '#818cf8';
+      const col2 = st.getPropertyValue('--accent2').trim() || '#38bdf8';
+
+      const pts = cpuHistory.map((v, i) => ({
+        x: (i / (cpuHistory.length - 1)) * w,
+        y: h - 7 - (Math.min(100, Math.max(2, v)) / 100) * (h - 16)
+      }));
+
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length - 1; i++) {
+        const xc = (pts[i].x + pts[i + 1].x) / 2;
+        const yc = (pts[i].y + pts[i + 1].y) / 2;
+        ctx.quadraticCurveTo(pts[i].x, pts[i].y, xc, yc);
+      }
+      ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+
+      const lineGrad = ctx.createLinearGradient(0, 0, w, 0);
+      lineGrad.addColorStop(0, col1);
+      lineGrad.addColorStop(1, col2);
+      ctx.strokeStyle = lineGrad;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      ctx.lineTo(w, h);
+      ctx.lineTo(0, h);
+      ctx.closePath();
+      const fillGrad = ctx.createLinearGradient(0, 0, 0, h);
+      fillGrad.addColorStop(0, col1 + '40');
+      fillGrad.addColorStop(1, 'transparent');
+      ctx.fillStyle = fillGrad;
+      ctx.fill();
+    }
+
+    // ==================== 3. Live 60fps Audio Spectrum & Synth ====================
+    const specCanvas = document.getElementById('sonicSpecCanvas');
+    const specCtx = specCanvas.getContext('2d');
+    let activeSynth = 'off';
+
+    function animateSonicSpectrum(now) {
+      const t = now * 0.0035;
+      smoothAudio += (audioPeak - smoothAudio) * 0.28;
+
+      const w = specCanvas.width;
+      const h = specCanvas.height;
+      specCtx.clearRect(0, 0, w, h);
+
+      const st = getComputedStyle(document.documentElement);
+      const c1 = st.getPropertyValue('--accent').trim() || '#818cf8';
+      const c2 = st.getPropertyValue('--accent2').trim() || '#38bdf8';
+      const g = specCtx.createLinearGradient(0, h, 0, 0);
+      g.addColorStop(0, c1);
+      g.addColorStop(1, c2);
+      specCtx.fillStyle = g;
+
+      const bars = 16;
+      const gap = 3;
+      const bw = (w - gap * (bars - 1)) / bars;
+      const synthBoost = activeSynth !== 'off' ? 0.24 : 0;
+
+      for (let i = 0; i < bars; i++) {
+        const centerWeight = 1 - Math.abs(i - (bars - 1) / 2) / (bars / 2);
+        const organic = Math.abs(Math.sin(t * 1.9 + i * 0.55)) * (0.14 + synthBoost);
+        const live = smoothAudio * (0.45 + centerWeight * 0.85) * (0.6 + 0.4 * Math.abs(Math.cos(t * 4.5 + i)));
+        const val = Math.min(1, Math.max(0.1, organic + live));
+        const bh = Math.max(4, val * (h - 4));
+        const x = i * (bw + gap);
+        const y = (h - bh) / 2;
+
+        specCtx.beginPath();
+        specCtx.roundRect(x, y, bw, bh, 99);
+        specCtx.fill();
+      }
+
+      requestAnimationFrame(animateSonicSpectrum);
+    }
+    requestAnimationFrame(animateSonicSpectrum);
+
+    document.querySelectorAll('[data-sys]').forEach((b) => {
+      b.addEventListener('click', () => {
+        window.AuraUI.sfx.tap();
+        window.aura.systemAction(b.dataset.sys);
+      });
+    });
+
+    // ==================== Real CoreAudio Master Volume + Per-App Mixer ====================
+    const masterMuteBtn = document.getElementById('masterMuteBtn');
+    const masterVolSlider = document.getElementById('masterVolSlider');
+    const masterVolPct = document.getElementById('masterVolPct');
+    const toggleMixerBtn = document.getElementById('toggleMixerBtn');
+    const mixerBtnLabel = document.getElementById('mixerBtnLabel');
+    const appMixerPanel = document.getElementById('appMixerPanel');
+
+    let isDraggingMasterVol = false;
+    let activeAppSliderKey = null;
+    let mixerOpen = true;
+    let cachedSessions = [];
+
+    function syncMasterVolumeUi(vol, muted) {
+      const v = Math.max(0, Math.min(100, Math.round(vol)));
+      masterVolSlider.value = String(v);
+      masterVolPct.textContent = muted ? 'MUTE' : `${v}%`;
+      masterMuteBtn.classList.toggle('muted', !!muted);
+      masterMuteBtn.innerHTML = window.AuraUI.icon(muted || v === 0 ? 'volMute' : v < 45 ? 'volDown' : 'volUp', 15);
+    }
+
+    masterMuteBtn.addEventListener('click', async () => {
+      window.AuraUI.sfx.tap();
+      const res = await window.aura.setMasterVolume({ toggleMute: true });
+      if (res && typeof res.masterVolume === 'number') {
+        syncMasterVolumeUi(res.masterVolume, !!res.masterMuted);
+      }
+    });
+
+    document.getElementById('sVolDown').addEventListener('click', async () => {
+      window.AuraUI.sfx.tap();
+      const res = await window.aura.setMasterVolume({ delta: -6 });
+      if (res && typeof res.masterVolume === 'number') {
+        syncMasterVolumeUi(res.masterVolume, !!res.masterMuted);
+      }
+    });
+
+    document.getElementById('sVolUp').addEventListener('click', async () => {
+      window.AuraUI.sfx.tap();
+      const res = await window.aura.setMasterVolume({ delta: 6 });
+      if (res && typeof res.masterVolume === 'number') {
+        syncMasterVolumeUi(res.masterVolume, !!res.masterMuted);
+      }
+    });
+
+    let masterVolTimer = null;
+    masterVolSlider.addEventListener('pointerdown', () => {
+      isDraggingMasterVol = true;
+    });
+    window.addEventListener('pointerup', () => {
+      if (isDraggingMasterVol) {
+        setTimeout(() => {
+          isDraggingMasterVol = false;
+        }, 200);
+      }
+      if (activeAppSliderKey) {
+        setTimeout(() => {
+          activeAppSliderKey = null;
+        }, 250);
+      }
+    });
+
+    masterVolSlider.addEventListener('input', () => {
+      const val = Number(masterVolSlider.value);
+      syncMasterVolumeUi(val, false);
+      clearTimeout(masterVolTimer);
+      masterVolTimer = setTimeout(() => {
+        window.aura.setMasterVolume({ volume: val });
+      }, 35);
+    });
+
+    toggleMixerBtn.addEventListener('click', () => {
+      window.AuraUI.sfx.tap();
+      mixerOpen = !mixerOpen;
+      toggleMixerBtn.classList.toggle('open', mixerOpen);
+      appMixerPanel.classList.toggle('open', mixerOpen);
+      if (mixerOpen) refreshAudioMixer();
+    });
+
+    function renderAppMixerList(sessions) {
+      cachedSessions = Array.isArray(sessions) ? sessions : [];
+      const appCount = cachedSessions.filter((s) => !s.isSystem).length;
+      mixerBtnLabel.textContent = appCount > 0 ? `אפליקציות (${appCount})` : 'אפליקציות';
+
+      if (activeAppSliderKey) {
+        // Avoid replacing DOM mid-drag on an app volume slider
+        return;
+      }
+
+      if (cachedSessions.length === 0) {
+        appMixerPanel.innerHTML = `<div class="mixer-empty">אין כרגע אפליקציות שמע פעילות</div>`;
+        return;
+      }
+
+      const styleId = appState?.config?.desktop?.activeIconPackStyle || 'aether';
+      appMixerPanel.innerHTML = '';
+
+      cachedSessions.forEach((sess) => {
+        const row = document.createElement('div');
+        row.className = 'app-audio-row' + (sess.muted ? ' is-muted' : '');
+
+        const iconHtml = sess.iconDataUrl
+          ? `<img src="${sess.iconDataUrl}" alt="" />`
+          : sess.isSystem
+          ? window.AuraUI.icon('wave', 15)
+          : `<img src="${window.AuraUI.renderStyledIconDataUrl({ name: sess.name }, styleId, 96)}" alt="" />`;
+
+        row.innerHTML = `
+          <div class="app-audio-ico">
+            ${iconHtml}
+            ${sess.active && !sess.muted ? '<span class="app-live-dot"></span>' : ''}
+          </div>
+          <div class="app-audio-info">
+            <div class="app-audio-top">
+              <span class="app-audio-name">${escapeHtml(sess.name)}</span>
+              <span class="app-audio-pct">${sess.muted ? 'כבוי' : sess.volume + '%'}</span>
+            </div>
+            <input type="range" class="aura-slider app-vol-slider" min="0" max="100" value="${sess.volume}" />
+          </div>
+          <button class="app-mute-toggle ${sess.muted ? 'muted' : ''}" title="${sess.muted ? 'הפעל שמע לאפליקציה' : 'כבה שמע לאפליקציה'}">
+            ${window.AuraUI.icon(sess.muted || sess.volume === 0 ? 'volMute' : 'volUp', 14)}
+          </button>
+        `;
+
+        const pctEl = row.querySelector('.app-audio-pct');
+        const sliderEl = row.querySelector('.app-vol-slider');
+        const muteBtn = row.querySelector('.app-mute-toggle');
+
+        let appTimer = null;
+        sliderEl.addEventListener('pointerdown', () => {
+          activeAppSliderKey = sess.appKey;
+        });
+        sliderEl.addEventListener('input', () => {
+          const nv = Number(sliderEl.value);
+          pctEl.textContent = `${nv}%`;
+          row.classList.remove('is-muted');
+          muteBtn.classList.remove('muted');
+          muteBtn.innerHTML = window.AuraUI.icon(nv === 0 ? 'volMute' : 'volUp', 14);
+          clearTimeout(appTimer);
+          appTimer = setTimeout(() => {
+            window.aura.setAppAudio({ appKey: sess.appKey, volume: nv, muted: nv === 0 });
+          }, 45);
+        });
+
+        muteBtn.addEventListener('click', async () => {
+          window.AuraUI.sfx.tap();
+          const nextMuted = !sess.muted;
+          sess.muted = nextMuted;
+          await window.aura.setAppAudio({ appKey: sess.appKey, muted: nextMuted });
+          refreshAudioMixer();
+        });
+
+        appMixerPanel.appendChild(row);
+      });
+    }
+
+    async function refreshAudioMixer() {
+      if (!appState || !appState.config.widgets.enabled || !appState.config.widgets.media?.enabled) return;
+      try {
+        const res = await window.aura.getAudioMixer();
+        if (res) {
+          if (typeof res.masterVolume === 'number' && !isDraggingMasterVol) {
+            syncMasterVolumeUi(res.masterVolume, !!res.masterMuted);
+          }
+          renderAppMixerList(res.sessions || []);
+          requestAnimationFrame(() => clampWidgetInViewport(document.getElementById('widgetMedia')));
+        }
+      } catch (_) {}
+    }
+
+    setInterval(refreshAudioMixer, 2600);
+
+    let synthAudioCtx = null;
+    let synthNodes = [];
+
+    function stopSynth() {
+      synthNodes.forEach((n) => {
+        try {
+          if (n.stop) n.stop();
+          if (n.disconnect) n.disconnect();
+        } catch (_) {}
+      });
+      synthNodes = [];
+    }
+
+    function setAmbientSynth(mode) {
+      activeSynth = mode;
+      stopSynth();
+      document.querySelectorAll('#synthModes .synth-chip').forEach((c) => {
+        c.classList.toggle('active', c.dataset.sound === mode);
+      });
+      if (mode === 'off') return;
+
+      if (!synthAudioCtx) synthAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (synthAudioCtx.state === 'suspended') synthAudioCtx.resume();
+
+      const master = synthAudioCtx.createGain();
+      master.gain.value = 0.055;
+      master.connect(synthAudioCtx.destination);
+      synthNodes.push(master);
+
+      if (mode === 'lofi' || mode === 'space') {
+        const notes = mode === 'lofi' ? [220, 261.63, 329.63, 392] : [98, 146.83, 196, 293.66];
+        notes.forEach((freq, i) => {
+          const osc = synthAudioCtx.createOscillator();
+          const flt = synthAudioCtx.createBiquadFilter();
+          osc.type = mode === 'lofi' ? 'triangle' : 'sine';
+          osc.frequency.value = freq;
+          osc.detune.value = (i - 1.5) * 5;
+          flt.type = 'lowpass';
+          flt.frequency.value = mode === 'lofi' ? 540 : 340;
+          osc.connect(flt);
+          flt.connect(master);
+          osc.start();
+          synthNodes.push(osc, flt);
+        });
+      } else if (mode === 'rain') {
+        const len = synthAudioCtx.sampleRate * 2;
+        const buf = synthAudioCtx.createBuffer(1, len, synthAudioCtx.sampleRate);
+        const ch = buf.getChannelData(0);
+        let prev = 0;
+        for (let i = 0; i < len; i++) {
+          const w = Math.random() * 2 - 1;
+          ch[i] = (prev + 0.035 * w) / 1.035;
+          prev = ch[i];
+          ch[i] *= 3.0;
+        }
+        const src = synthAudioCtx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        const flt = synthAudioCtx.createBiquadFilter();
+        flt.type = 'bandpass';
+        flt.frequency.value = 840;
+        src.connect(flt);
+        flt.connect(master);
+        src.start();
+        synthNodes.push(src, flt);
+      }
+    }
+
+    document.querySelectorAll('#synthModes .synth-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        window.AuraUI.sfx.tap();
+        setAmbientSynth(chip.dataset.sound);
+        window.aura.updateConfig({ widgets: { media: { ambientSound: chip.dataset.sound } } });
+      });
+    });
+
+    // ==================== 4. Focus Timer & Thought Pad ====================
+    let pomoSec = 25 * 60;
+    let pomoOn = false;
+    let pomoTimer = null;
+
+    function updatePomoUi() {
+      const m = String(Math.floor(pomoSec / 60)).padStart(2, '0');
+      const s = String(pomoSec % 60).padStart(2, '0');
+      document.getElementById('pomoDigits').textContent = `${m}:${s}`;
+    }
+
+    document.getElementById('pomoStartBtn').addEventListener('click', () => {
+      window.AuraUI.sfx.tap();
+      pomoOn = !pomoOn;
+      if (pomoOn) {
+        pomoTimer = setInterval(() => {
+          if (pomoSec > 0) {
+            pomoSec--;
+            updatePomoUi();
+          } else {
+            pomoOn = false;
+            clearInterval(pomoTimer);
+            window.AuraUI.sfx.world();
+            pomoSec = (appState?.config?.widgets?.focus?.pomodoroMinutes || 25) * 60;
+            updatePomoUi();
+          }
+        }, 1000);
+      } else {
+        clearInterval(pomoTimer);
+      }
+    });
+
+    document.getElementById('pomoResetBtn').addEventListener('click', () => {
+      window.AuraUI.sfx.tap();
+      pomoOn = false;
+      clearInterval(pomoTimer);
+      pomoSec = (appState?.config?.widgets?.focus?.pomodoroMinutes || 25) * 60;
+      updatePomoUi();
+    });
+
+    const editorialPad = document.getElementById('editorialPad');
+    let padTimer = null;
+    editorialPad.addEventListener('input', () => {
+      clearTimeout(padTimer);
+      padTimer = setTimeout(() => {
+        window.aura.updateConfig({ widgets: { focus: { noteText: editorialPad.value } } });
+      }, 500);
+    });
+
+    // ==================== 5. Magnetic App Stacks ====================
+    function renderStacks() {
+      const container = document.getElementById('portalsContainer');
+      container.innerHTML = '';
+      if (!appState || !appState.config.desktop.portalsEnabled) return;
+
+      const portals = appState.config.desktop.portals || [];
+      const deskItems = appState.desktopItems || [];
+      const allApps = appState.apps || [];
+      const styleId = appState.config.desktop.activeIconPackStyle || 'aether';
+      const useThemed = !!appState.config.desktop.portalUseThemedIcons;
+
+      portals.forEach((portal) => {
+        const card = document.createElement('div');
+        card.className =
+          'spatial-object aura-surface stack-card desktop-interactive' +
+          (portal.collapsed ? ' collapsed' : '');
+        card.dataset.dragKind = 'portal';
+        card.dataset.dragKey = portal.id;
+        card.style.left = Math.round((portal.x ?? 0.035) * window.innerWidth) + 'px';
+        card.style.top = Math.round((portal.y ?? 0.11) * window.innerHeight) + 'px';
+
+        let items = [];
+        if (portal.category === 'folders') {
+          items = deskItems.filter((d) => d.kind === 'folder' || d.kind === 'file');
+        } else {
+          items = deskItems.filter((d) => d.kind !== 'folder' && d.kind !== 'file');
+          if (items.length < 4) {
+            const seen = new Set(items.map((i) => i.name));
+            for (const a of allApps.slice(0, 8)) {
+              if (!seen.has(a.name)) {
+                items.push({ name: a.name, path: a.launchPath, iconDataUrl: a.iconDataUrl, kind: 'shortcut' });
+              }
+            }
+          }
+        }
+
+        card.innerHTML = `
+          <div class="grip-indicator"></div>
+          <div class="stack-header">
+            <div class="stack-title-group">
+              <span class="stack-orb"></span>
+              <span class="stack-title">${escapeHtml(portal.title)}</span>
+              <span class="stack-count">${items.length}</span>
+            </div>
+            <button class="stack-toggle" title="כווץ לקפסולה / פתח">${window.AuraUI.icon('chevronDown', 15)}</button>
+          </div>
+          <div class="stack-grid"></div>
+        `;
+
+        card.querySelector('.stack-toggle').addEventListener('click', (e) => {
+          e.stopPropagation();
+          window.AuraUI.sfx.tap();
+          const next = portals.map((p) => (p.id === portal.id ? { ...p, collapsed: !p.collapsed } : p));
+          window.aura.updateConfig({ desktop: { portals: next } });
+        });
+
+        const grid = card.querySelector('.stack-grid');
+        items.slice(0, 16).forEach((item) => {
+          const cell = document.createElement('div');
+          cell.className = 'stack-app';
+          const hasNativeArt = !useThemed && !!item.iconDataUrl;
+          const imgSrc = hasNativeArt
+            ? item.iconDataUrl
+            : window.AuraUI.renderStyledIconDataUrl(item, styleId, 144);
+          cell.innerHTML = `
+            <div class="stack-icon-plate ${hasNativeArt ? '' : 'full-bleed'}">
+              <img src="${imgSrc}" alt="" />
+            </div>
+            <span class="stack-app-name">${escapeHtml(item.name)}</span>
+          `;
+          cell.addEventListener('click', () => {
+            window.AuraUI.sfx.tap();
+            window.aura.launchItem(item.path || item.launchPath);
+          });
+          grid.appendChild(cell);
+        });
+
+        container.appendChild(card);
+      });
+    }
+
+    function layoutObjects() {
+      if (!appState) return;
+      const wCfg = appState.config.widgets;
+      const on = !!wCfg.enabled;
+
+      const entries = [
+        ['widgetClock', wCfg.clock],
+        ['widgetTelemetry', wCfg.telemetry],
+        ['widgetMedia', wCfg.media],
+        ['widgetFocus', wCfg.focus]
+      ];
+
+      for (const [id, c] of entries) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        const show = on && c && c.enabled;
+        el.style.display = show ? 'block' : 'none';
+        if (show && (!dragCtx || dragCtx.obj !== el)) {
+          el.style.left = Math.round((c.x ?? 0.66) * window.innerWidth) + 'px';
+          el.style.top = Math.round((c.y ?? 0.1) * window.innerHeight) + 'px';
+          clampWidgetInViewport(el);
+        }
+      }
+
+      if (document.activeElement !== editorialPad) {
+        editorialPad.value = wCfg.focus?.noteText || '';
+      }
+    }
+
+    function clampWidgetInViewport(el) {
+      if (!el || el.style.display === 'none' || (dragCtx && dragCtx.obj === el)) return;
+      const maxLeft = Math.max(12, window.innerWidth - el.offsetWidth - 14);
+      const maxTop = Math.max(12, window.innerHeight - el.offsetHeight - 86);
+      const curL = parseInt(el.style.left || '0', 10);
+      const curT = parseInt(el.style.top || '0', 10);
+      if (curL > maxLeft) el.style.left = maxLeft + 'px';
+      if (curT > maxTop) el.style.top = maxTop + 'px';
+    }
+
+    function escapeHtml(s) {
+      return String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function syncAll(st) {
+      appState = st;
+      window.AuraUI.applyThemeVars(st.effectiveTheme, st.config);
+      layoutObjects();
+      updateTimepiece();
+      renderTelemetry(st.telemetry);
+      renderStacks();
+      refreshWeather();
+      refreshAudioMixer();
+    }
+
+    window.aura.onAudioPulse((p) => {
+      audioPeak = p || 0;
+    });
+    window.aura.onTelemetry((tel) => {
+      if (appState) appState.telemetry = tel;
+      renderTelemetry(tel);
+    });
+    window.aura.onStateUpdate((st) => syncAll(st));
+
+    window.aura.getState().then((st) => {
+      pomoSec = (st.config.widgets.focus?.pomodoroMinutes || 25) * 60;
+      updatePomoUi();
+      syncAll(st);
+    });
+  </script>
+</body>
+</html>

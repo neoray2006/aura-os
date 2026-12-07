@@ -1,0 +1,14 @@
+{
+  "name": "aura-desktop",
+  "version": "1.0.0",
+  "description": "Aura Desktop — All-in-One Windows Aesthetic & UI Suite (Dock, Widgets, Icons, Taskbar, Live Wallpapers & Spotlight Launcher)",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:native": "powershell -ExecutionPolicy Bypass -File scripts/build-native.ps1"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "electron": "^35.0.0"
+  }
+}

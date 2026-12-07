@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title></title>
+  <link rel="stylesheet" href="shared.css" />
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+    }
+
+    .dock-stage {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding-bottom: 10px;
+      position: relative;
+    }
+
+    .dock-shelf {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 14px;
+      border-radius: 999px;
+      transition: transform 0.38s cubic-bezier(0.18, 1.12, 0.32, 1), opacity 0.25s ease;
+    }
+
+    .dock-shelf.dodged {
+      transform: translateY(calc(100% + 6px));
+      opacity: 0.25;
+    }
+
+    .dodge-sensor {
+      display: none;
+      position: fixed;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 240px;
+      height: 7px;
+      border-radius: 99px 99px 0 0;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      opacity: 0.7;
+      cursor: pointer;
+    }
+    body.is-dodged .dodge-sensor {
+      display: block;
+    }
+
+    .dock-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      direction: ltr;
+    }
+
+    .dock-slot {
+      position: relative;
+      width: var(--base-size, 50px);
+      height: var(--base-size, 50px);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 7px;
+      cursor: pointer;
+      transition:
+        width 0.09s ease-out,
+        height 0.09s ease-out,
+        background 0.16s ease,
+        border-color 0.16s ease,
+        transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: width, height, transform;
+    }
+    body.light-mode .dock-slot {
+      background: rgba(255, 255, 255, 0.72);
+      border-color: rgba(28, 25, 23, 0.09);
+    }
+    .dock-slot:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: var(--border-hi);
+    }
+    .dock-slot.full-icon {
+      padding: 2px;
+      background: transparent;
+      border-color: transparent;
+    }
+    .dock-slot.aura-core-btn {
+      background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent2) 70%, var(--accent)));
+      color: #ffffff;
+      border: none;
+      box-shadow: 0 6px 18px -3px color-mix(in srgb, var(--accent) 55%, transparent);
+    }
+
+    .dock-slot img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      border-radius: 11px;
+      pointer-events: none;
+    }
+
+    .dock-slot.bounce {
+      animation: springLaunch 0.55s cubic-bezier(0.22, 1.2, 0.36, 1);
+    }
+    @keyframes springLaunch {
+      0% { transform: translateY(0); }
+      40% { transform: translateY(-18px) scale(1.06); }
+      75% { transform: translateY(-3px); }
+      100% { transform: translateY(0); }
+    }
+
+    .slot-label {
+      position: absolute;
+      bottom: calc(100% + 12px);
+      left: 50%;
+      transform: translateX(-50%) translateY(6px);
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.14s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+      direction: rtl;
+    }
+    .dock-slot:hover .slot-label {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .running-pill {
+      position: absolute;
+      bottom: -5px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 5px;
+      height: 5px;
+      border-radius: 99px;
+      background: var(--text-muted);
+      transition: width 0.2s ease, background 0.2s ease;
+    }
+    .running-pill.focused {
+      width: 14px;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    .shelf-divider {
+      width: 1px;
+      height: 28px;
+      background: var(--border);
+      margin: 0 3px;
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="dock-stage">
+    <div id="dodgeSensor" class="dodge-sensor dock-interactive"></div>
+
+    <div id="dockShelf" class="dock-shelf aura-surface dock-interactive">
+      <div id="pinnedRow" class="dock-row"></div>
+      <div id="openWinsWrap" style="display:flex;align-items:center;gap:8px;"></div>
+      <div id="utilWrap" style="display:flex;align-items:center;gap:8px;"></div>
+    </div>
+  </div>
+
+  <script src="shared-ui.js"></script>
+  <script>
+    window.AuraUI.initSpecularTracking();
+
+    let appState = null;
+    let lastIgnore = true;
+    let forceReveal = false;
+    let fgMaximized = false;
+    let lastOpenWinSig = '';
+
+    const shelfEl = document.getElementById('dockShelf');
+    const pinnedRow = document.getElementById('pinnedRow');
+    const openWinsWrap = document.getElementById('openWinsWrap');
+    const utilWrap = document.getElementById('utilWrap');
+    const dodgeSensor = document.getElementById('dodgeSensor');
+
+    function setIgnore(ig) {
+      if (lastIgnore !== ig) {
+        lastIgnore = ig;
+        window.aura.setIgnoreMouse('dock', ig);
+      }
+    }
+
+    window.addEventListener('mousemove', (e) => {
+      const over = !!(e.target && e.target.closest && e.target.closest('.dock-interactive'));
+      setIgnore(!over);
+      if (over && shelfEl.classList.contains('dodged')) {
+        forceReveal = true;
+        syncDodge();
+      }
+      magnify(e.clientX, e.clientY);
+    });
+
+    window.addEventListener('mouseleave', () => {
+      setIgnore(true);
+      forceReveal = false;
+      resetMag();
+      syncDodge();
+    });
+
+    dodgeSensor.addEventListener('mouseenter', () => {
+      forceReveal = true;
+      syncDodge();
+    });
+
+    function syncDodge() {
+      if (!appState) return;
+      const dodge = appState.config.dock.autoDodgeMaximized && fgMaximized && !forceReveal;
+      shelfEl.classList.toggle('dodged', dodge);
+      document.body.classList.toggle('is-dodged', dodge);
+    }
+
+    function magnify(mx, my) {
+      if (!appState) return;
+      const base = appState.config.dock.iconSize || 50;
+      const maxScale = appState.config.dock.magnification || 1.38;
+      const r = shelfEl.getBoundingClientRect();
+      if (mx < r.left - 30 || mx > r.right + 30 || my < r.top - 45 || my > r.bottom + 30) {
+        resetMag();
+        return;
+      }
+
+      document.querySelectorAll('.dock-slot').forEach((slot) => {
+        const sr = slot.getBoundingClientRect();
+        const cx = sr.left + sr.width / 2;
+        const dist = Math.abs(mx - cx);
+        const rad = 130;
+        let sc = 1;
+        if (dist < rad) {
+          const f = Math.cos((dist / rad) * (Math.PI / 2));
+          sc = 1 + (maxScale - 1) * (f * f);
+        }
+        const px = Math.round(base * sc);
+        slot.style.width = px + 'px';
+        slot.style.height = px + 'px';
+      });
+    }
+
+    function resetMag() {
+      if (!appState) return;
+      const base = appState.config.dock.iconSize || 50;
+      document.querySelectorAll('.dock-slot').forEach((slot) => {
+        slot.style.width = base + 'px';
+        slot.style.height = base + 'px';
+      });
+    }
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function createSvgSlot(label, iconName, isCore, onClick) {
+      const el = document.createElement('div');
+      el.className = 'dock-slot' + (isCore ? ' aura-core-btn' : '');
+      el.innerHTML = `
+        <div class="slot-label">${escapeHtml(label)}</div>
+        ${window.AuraUI.icon(iconName, 21)}
+      `;
+      el.addEventListener('click', () => {
+        window.AuraUI.sfx.tap();
+        el.classList.remove('bounce');
+        void el.offsetWidth;
+        el.classList.add('bounce');
+        onClick();
+      });
+      return el;
+    }
+
+    function renderPinned() {
+      if (!appState) return;
+      const base = appState.config.dock.iconSize || 50;
+      document.documentElement.style.setProperty('--base-size', base + 'px');
+
+      pinnedRow.innerHTML = '';
+      const styleId = appState.config.desktop.activeIconPackStyle || 'aether';
+      const useThemed = !!appState.config.dock.useThemedIcons;
+
+      // Builtin Core Studio, Free Cloud AI & Spotlight buttons with razor-sharp SVGs
+      pinnedRow.appendChild(
+        createSvgSlot('Aura Studio', 'orb', true, () => window.aura.openControlCenter('worlds'))
+      );
+      pinnedRow.appendChild(
+        createSvgSlot('Aura Cloud AI — חינם (Alt+A)', 'sparkle', false, () => window.aura.toggleAiWindow())
+      );
+      pinnedRow.appendChild(
+        createSvgSlot('שורת פקודה (Alt+Space)', 'search', false, () => window.aura.toggleLauncher())
+      );
+
+      const pins = (appState.config.dock.pinnedApps || []).filter(
+        (p) => p.builtinId !== 'aura-control' && p.builtinId !== 'aura-search'
+      );
+
+      pins.forEach((item) => {
+        if (item.builtinId === 'explorer') {
+          pinnedRow.appendChild(
+            createSvgSlot('סייר הקבצים', 'folder', false, () => window.aura.launchItem('explorer.exe'))
+          );
+          return;
+        }
+        if (item.builtinId === 'ms-settings') {
+          pinnedRow.appendChild(
+            createSvgSlot('הגדרות Windows', 'worlds', false, () => window.aura.launchItem('ms-settings:'))
+          );
+          return;
+        }
+
+        const hasReal = !useThemed && !!item.iconDataUrl;
+        const src = hasReal
+          ? item.iconDataUrl
+          : window.AuraUI.renderStyledIconDataUrl(item, styleId, 144);
+
+        const el = document.createElement('div');
+        el.className = 'dock-slot' + (hasReal ? '' : ' full-icon');
+        el.innerHTML = `
+          <div class="slot-label">${escapeHtml(item.name)}</div>
+          <img src="${src}" alt="" />
+        `;
+        el.addEventListener('click', () => {
+          window.AuraUI.sfx.tap();
+          el.classList.remove('bounce');
+          void el.offsetWidth;
+          el.classList.add('bounce');
+          window.aura.launchItem(item.builtinId || item.launchPath);
+        });
+        pinnedRow.appendChild(el);
+      });
+
+      // Trash & Quick Clean Desktop triggers
+      utilWrap.innerHTML = '';
+      if (appState.config.dock.showSystemTrash) {
+        const div = document.createElement('div');
+        div.className = 'shelf-divider';
+        utilWrap.appendChild(div);
+
+        const cleanBtn = createSvgSlot('הצג / הסתר אייקוני דסקטופ (Alt+D)', 'eye', false, () =>
+          window.aura.systemAction('toggle_desktop_icons')
+        );
+        utilWrap.appendChild(cleanBtn);
+
+        const trashBtn = createSvgSlot('סל המיחזור (קליק ימני לריקון)', 'trash', false, () =>
+          window.aura.launchItem('shell:RecycleBinFolder')
+        );
+        trashBtn.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          window.AuraUI.sfx.tap();
+          window.aura.systemAction('empty_recycle_bin');
+        });
+        utilWrap.appendChild(trashBtn);
+      }
+
+      renderOpenWindows(appState.telemetry?.openWindows || []);
+    }
+
+    function renderOpenWindows(openWins) {
+      if (!appState || !appState.config.dock.showOpenWindows) {
+        openWinsWrap.innerHTML = '';
+        lastOpenWinSig = '';
+        return;
+      }
+
+      const sig = JSON.stringify(openWins.map((w) => `${w.hwnd}:${w.isFocused}:${w.iconDataUrl ? 1 : 0}`));
+      if (sig === lastOpenWinSig) return;
+      lastOpenWinSig = sig;
+
+      openWinsWrap.innerHTML = '';
+      const slice = openWins.slice(0, 5);
+      if (slice.length === 0) return;
+
+      const div = document.createElement('div');
+      div.className = 'shelf-divider';
+      openWinsWrap.appendChild(div);
+
+      const row = document.createElement('div');
+      row.className = 'dock-row';
+      const styleId = appState.config.desktop.activeIconPackStyle || 'aether';
+
+      slice.forEach((win) => {
+        const el = document.createElement('div');
+        el.className = 'dock-slot';
+        const src =
+          win.iconDataUrl ||
+          window.AuraUI.renderStyledIconDataUrl({ name: win.appName }, styleId, 128);
+        el.innerHTML = `
+          <div class="slot-label">${escapeHtml(win.appName)} — ${escapeHtml(win.title.slice(0, 34))}</div>
+          <img src="${src}" alt="" />
+          <span class="running-pill ${win.isFocused ? 'focused' : ''}"></span>
+        `;
+        el.addEventListener('click', () => {
+          window.AuraUI.sfx.tap();
+          window.aura.focusWindow(win.hwnd);
+        });
+        row.appendChild(el);
+      });
+
+      openWinsWrap.appendChild(row);
+    }
+
+    window.aura.onStateUpdate((st) => {
+      appState = st;
+      fgMaximized = !!(st.telemetry && st.telemetry.foregroundMaximized);
+      window.AuraUI.applyThemeVars(st.effectiveTheme, st.config);
+      lastOpenWinSig = '';
+      renderPinned();
+      syncDodge();
+    });
+
+    window.aura.onTelemetry((tel) => {
+      fgMaximized = !!tel.foregroundMaximized;
+      syncDodge();
+      renderOpenWindows(tel.openWindows || []);
+    });
+
+    window.aura.getState().then((st) => {
+      appState = st;
+      fgMaximized = !!(st.telemetry && st.telemetry.foregroundMaximized);
+      window.AuraUI.applyThemeVars(st.effectiveTheme, st.config);
+      renderPinned();
+      syncDodge();
+    });
+  </script>
+</body>
+</html>

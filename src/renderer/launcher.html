@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title></title>
+  <link rel="stylesheet" href="shared.css" />
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+    }
+
+    .palette-stage {
+      width: 100%;
+      height: 100%;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .palette-shell {
+      width: 100%;
+      max-height: 100%;
+      display: flex;
+      flex-direction: column;
+      background: var(--surface-elevated);
+    }
+
+    .input-header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 18px 22px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .input-header svg {
+      color: var(--accent);
+    }
+
+    .cmd-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-family: var(--font-hebrew);
+      font-size: 19px;
+      font-weight: 500;
+      user-select: text;
+    }
+    .cmd-input::placeholder {
+      color: var(--text-muted);
+      opacity: 0.65;
+    }
+
+    .kbd-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 4px 8px;
+      border-radius: 7px;
+      background: rgba(148, 163, 184, 0.12);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      direction: ltr;
+    }
+
+    .math-card {
+      margin: 10px 14px 4px;
+      padding: 14px 18px;
+      border-radius: 18px;
+      background: color-mix(in srgb, var(--accent) 16%, transparent);
+      border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+    }
+    .math-ans {
+      font-size: 28px;
+      font-weight: 700;
+      direction: ltr;
+    }
+
+    .cmd-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 10px;
+    }
+
+    .cmd-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 10px 14px;
+      border-radius: 16px;
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+    .cmd-row.active,
+    .cmd-row:hover {
+      background: color-mix(in srgb, var(--accent) 20%, rgba(148, 163, 184, 0.08));
+    }
+
+    .cmd-ico-wrap {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      background: rgba(148, 163, 184, 0.09);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      padding: 5px;
+      color: var(--accent);
+    }
+    .cmd-ico-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      border-radius: 7px;
+    }
+
+    .cmd-meta {
+      flex: 1;
+      min-width: 0;
+    }
+    .cmd-title {
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cmd-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .palette-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 20px;
+      border-top: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="palette-stage">
+    <div class="palette-shell aura-surface">
+      <div class="input-header">
+        <span id="searchIconSlot"></span>
+        <input
+          id="cmdInput"
+          class="cmd-input"
+          type="text"
+          placeholder="חפש אפליקציה, עבור בין חלונות, החלף עולם עיצוב או חשב..."
+          autofocus
+        />
+        <span class="kbd-badge">ESC</span>
+      </div>
+
+      <div id="mathSlot"></div>
+      <div id="cmdList" class="cmd-list"></div>
+
+      <div class="palette-footer">
+        <span>ניווט במקלדת ↑↓ • הפעלה Enter</span>
+        <span class="mono-tag" style="color:var(--accent);">AURA COMMAND // ALT+SPACE</span>
+      </div>
+    </div>
+  </div>
+
+  <script src="shared-ui.js"></script>
+  <script>
+    window.AuraUI.initSpecularTracking();
+    document.getElementById('searchIconSlot').innerHTML = window.AuraUI.icon('search', 21);
+
+    let appState = null;
+    let items = [];
+    let activeIdx = 0;
+
+    const cmdInput = document.getElementById('cmdInput');
+    const cmdList = document.getElementById('cmdList');
+    const mathSlot = document.getElementById('mathSlot');
+
+    const SYSTEM_COMMANDS = [
+      {
+        title: 'פתח את Aura Cloud AI — עוזר ענן חינמי (Alt+A)',
+        sub: 'חלון AI מהיר, קומפקטי וחינמי בענן (ללא צורך במפתח)',
+        tag: 'AI CLOUD',
+        svg: 'sparkle',
+        kw: 'ai chat cloud assistant עוזר חכם בינה מלאכותית צאט ענן חינם',
+        run: () => window.aura.toggleAiWindow()
+      },
+      {
+        title: 'פתח את Aura Studio',
+        sub: 'עולמות עיצוב, קפסולה עליונה, דוק מרחבי ואייקונים',
+        tag: 'STUDIO',
+        svg: 'orb',
+        kw: 'aura studio settings הגדרות עיצוב סטודיו',
+        run: () => window.aura.openControlCenter('worlds')
+      },
+      {
+        title: 'עולם עיצוב: Aether Spatial (מרחב אתרי)',
+        sub: 'זכוכית אופטית כהה ותאורת משי חיה',
+        tag: 'WORLD',
+        svg: 'worlds',
+        kw: 'aether spatial אתרי זכוכית',
+        run: () => window.aura.applyTheme('aether')
+      },
+      {
+        title: 'עולם עיצוב: Monolith Dot (Nothing OS)',
+        sub: 'מטריצת נקודות תעשייתית ואדום סיגנל',
+        tag: 'WORLD',
+        svg: 'worlds',
+        kw: 'nothing monolith dot מונוליט נקודות תעשייתי',
+        run: () => window.aura.applyTheme('nothing')
+      },
+      {
+        title: 'עולם עיצוב: Solaire Ceramic (קרמיקה חמה)',
+        sub: 'אבן גיר בהירה, דיו אספרסו וזהב מוברש',
+        tag: 'WORLD',
+        svg: 'sun',
+        kw: 'solaire ceramic light קרמיקה בהיר חם',
+        run: () => window.aura.applyTheme('solaire')
+      },
+      {
+        title: 'עולם עיצוב: Kinetic OLED (פלזמה קינטית)',
+        sub: 'שחור OLED עמוק וחוטי לייזר מגיבים לסאונד',
+        tag: 'WORLD',
+        svg: 'wave',
+        kw: 'kinetic oled neon קינטי ניאון',
+        run: () => window.aura.applyTheme('kinetic')
+      },
+      {
+        title: 'ניקוי מסך: הצג / הסתר אייקונים רגילים בדסקטופ',
+        sub: 'מעבר מיידי למרחב נקי מרעש (Alt+D)',
+        tag: 'DESKTOP',
+        svg: 'eye',
+        kw: 'hide show desktop icons הסתר הצג אייקונים ניקוי',
+        run: () => window.aura.systemAction('toggle_desktop_icons')
+      },
+      {
+        title: 'רוקן את סל המיחזור',
+        sub: 'פינוי קבצים מסל המיחזור של המערכת',
+        tag: 'SYSTEM',
+        svg: 'trash',
+        kw: 'trash recycle bin סל מיחזור',
+        run: () => window.aura.systemAction('empty_recycle_bin')
+      }
+    ];
+
+    function evalMath(expr) {
+      const s = expr.trim();
+      if (s.length < 2 || !/^[0-9+\-*/().%\s^]+$/.test(s) || !/[+\-*/%^]/.test(s)) return null;
+      try {
+        const res = Function('"use strict"; return (' + s.replace(/\^/g, '**') + ')')();
+        if (typeof res === 'number' && isFinite(res)) {
+          return Number.isInteger(res) ? String(res) : String(Math.round(res * 100000) / 100000);
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function rebuild(query) {
+      const q = query.trim().toLowerCase();
+      const ans = evalMath(query);
+      if (ans !== null) {
+        mathSlot.innerHTML = `
+          <div class="math-card" id="copyMath">
+            <div>
+              <div class="mono-tag" style="color:var(--accent);">CALCULATOR // CLICK TO COPY</div>
+              <div class="math-ans num-display">= ${ans}</div>
+            </div>
+            <span class="kbd-badge">COPY</span>
+          </div>
+        `;
+        document.getElementById('copyMath').onclick = () => {
+          navigator.clipboard.writeText(ans);
+          window.aura.hideLauncher();
+        };
+      } else {
+        mathSlot.innerHTML = '';
+      }
+
+      const out = [];
+
+      // Open Windows first when matching
+      const openWins = appState?.telemetry?.openWindows || [];
+      for (const w of openWins) {
+        if (!q || w.appName.toLowerCase().includes(q) || w.title.toLowerCase().includes(q)) {
+          out.push({
+            title: `${w.appName} — ${w.title}`,
+            sub: 'חלון פתוח כעת • לחץ למעבר מיידי',
+            tag: 'OPEN',
+            img: w.iconDataUrl,
+            svg: 'dock',
+            run: () => window.aura.focusWindow(w.hwnd)
+          });
+        }
+      }
+
+      for (const cmd of SYSTEM_COMMANDS) {
+        if (!q || cmd.title.toLowerCase().includes(q) || cmd.kw.toLowerCase().includes(q)) {
+          out.push({
+            title: cmd.title,
+            sub: cmd.sub,
+            tag: cmd.tag,
+            svg: cmd.svg,
+            run: cmd.run
+          });
+        }
+      }
+
+      const apps = appState?.apps || [];
+      const styleId = appState?.config?.desktop?.activeIconPackStyle || 'aether';
+      for (const app of apps) {
+        if (!q || app.name.toLowerCase().includes(q)) {
+          out.push({
+            title: app.name,
+            sub: app.fromDesktop ? 'מרחב שולחן העבודה' : 'אפליקציה מותקנת',
+            tag: 'APP',
+            img: app.iconDataUrl || window.AuraUI.renderStyledIconDataUrl(app, styleId, 96),
+            run: () => window.aura.launchItem(app.launchPath)
+          });
+        }
+        if (out.length >= 24) break;
+      }
+
+      if (q.length >= 2) {
+        out.push({
+          title: `חיפוש ברשת: "${query.trim()}"`,
+          sub: 'פתיחה בדפדפן ברירת המחדל',
+          tag: 'WEB',
+          svg: 'search',
+          run: () =>
+            window.aura.openExternalUrl('https://www.google.com/search?q=' + encodeURIComponent(query.trim()))
+        });
+      }
+
+      items = out.slice(0, 18);
+      activeIdx = 0;
+      renderList();
+    }
+
+    function renderList() {
+      cmdList.innerHTML = '';
+      items.forEach((it, idx) => {
+        const row = document.createElement('div');
+        row.className = 'cmd-row' + (idx === activeIdx ? ' active' : '');
+        const iconHtml = it.img
+          ? `<img src="${it.img}" alt="" />`
+          : window.AuraUI.icon(it.svg || 'orb', 18);
+        row.innerHTML = `
+          <div class="cmd-ico-wrap">${iconHtml}</div>
+          <div class="cmd-meta">
+            <div class="cmd-title">${escapeHtml(it.title)}</div>
+            <div class="cmd-sub">${escapeHtml(it.sub)}</div>
+          </div>
+          <span class="kbd-badge">${escapeHtml(it.tag)}</span>
+        `;
+        row.addEventListener('mouseenter', () => {
+          activeIdx = idx;
+          syncActive();
+        });
+        row.addEventListener('click', () => trigger(idx));
+        cmdList.appendChild(row);
+      });
+    }
+
+    function syncActive() {
+      const rows = cmdList.querySelectorAll('.cmd-row');
+      rows.forEach((r, i) => r.classList.toggle('active', i === activeIdx));
+      if (rows[activeIdx]) rows[activeIdx].scrollIntoView({ block: 'nearest' });
+    }
+
+    function trigger(idx) {
+      const it = items[idx];
+      if (!it) return;
+      window.AuraUI.sfx.tap();
+      it.run();
+      window.aura.hideLauncher();
+    }
+
+    cmdInput.addEventListener('input', () => rebuild(cmdInput.value));
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') window.aura.hideLauncher();
+      else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (items.length) {
+          activeIdx = (activeIdx + 1) % items.length;
+          syncActive();
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (items.length) {
+          activeIdx = (activeIdx - 1 + items.length) % items.length;
+          syncActive();
+        }
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        trigger(activeIdx);
+      }
+    });
+
+    window.aura.onLauncherShown(() => {
+      cmdInput.value = '';
+      cmdInput.focus();
+      rebuild('');
+    });
+
+    window.aura.onStateUpdate((st) => {
+      appState = st;
+      window.AuraUI.applyThemeVars(st.effectiveTheme, st.config);
+      rebuild(cmdInput.value);
+    });
+
+    window.aura.getState().then((st) => {
+      appState = st;
+      window.AuraUI.applyThemeVars(st.effectiveTheme, st.config);
+      rebuild('');
+    });
+  </script>
+</body>
+</html>

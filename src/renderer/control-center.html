@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>Aura Studio 2.0</title>
+  <link rel="stylesheet" href="shared.css" />
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: var(--bg-app);
+      color: var(--text);
+      overflow: hidden;
+    }
+
+    .studio-ambient {
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(650px circle at 12% 10%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 60%),
+        radial-gradient(580px circle at 88% 88%, color-mix(in srgb, var(--accent2) 14%, transparent), transparent 62%),
+        var(--bg-app);
+      z-index: 0;
+      transition: background 0.4s ease;
+    }
+
+    .studio-frame {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Architectural Top Bar */
+    .studio-topbar {
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 22px;
+      border-bottom: 1px solid var(--border);
+      -webkit-app-region: drag;
+      flex-shrink: 0;
+    }
+
+    .brand-lockup {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-jewel {
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent2) 70%, var(--accent)));
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 18px color-mix(in srgb, var(--accent) 50%, transparent);
+    }
+    .brand-name {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.02em;
+    }
+
+    .topbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      -webkit-app-region: no-drag;
+    }
+
+    .chrome-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .chrome-btn:hover {
+      background: rgba(148, 163, 184, 0.14);
+      color: var(--text);
+    }
+    .chrome-btn.close-btn:hover {
+      background: #ef4444;
+      color: #ffffff;
+    }
+
+    /* Main Split Body */
+    .studio-body {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+    }
+
+    .studio-rail {
+      width: 256px;
+      border-left: 1px solid var(--border);
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+
+    .rail-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .rail-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      padding: 12px 15px;
+      border-radius: 16px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--font-hebrew);
+      font-size: 13.5px;
+      font-weight: 500;
+      cursor: pointer;
+      text-align: right;
+      transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .rail-item:hover {
+      background: rgba(148, 163, 184, 0.08);
+      color: var(--text);
+    }
+    .rail-item.active {
+      background: color-mix(in srgb, var(--accent) 16%, rgba(148, 163, 184, 0.06));
+      border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+      color: var(--text);
+      font-weight: 600;
+    }
+    .rail-item.active svg {
+      color: var(--accent);
+    }
+
+    .rail-telemetry {
+      padding: 15px 16px;
+      border-radius: 20px;
+    }
+    .rail-tel-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+      direction: ltr;
+    }
+    .rail-bar {
+      height: 4px;
+      border-radius: 99px;
+      background: rgba(148, 163, 184, 0.18);
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+    .rail-bar > div {
+      height: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      transition: width 0.4s ease;
+    }
+
+    /* Content Viewport */
+    .studio-viewport {
+      flex: 1;
+      overflow-y: auto;
+      padding: 28px 36px 46px;
+    }
+
+    .view-pane {
+      display: none;
+      max-width: 920px;
+      margin: 0 auto;
+      animation: paneReveal 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .view-pane.active {
+      display: block;
+    }
+    @keyframes paneReveal {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .hero-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 22px;
+    }
+    .hero-kicker {
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+    .hero-title {
+      font-size: 28px;
+      font-weight: 700;
+      margin: 0 0 6px;
+      letter-spacing: -0.02em;
+    }
+    .hero-sub {
+      font-size: 14px;
+      color: var(--text-muted);
+      margin: 0;
+      line-height: 1.5;
+    }
+
+    /* Interactive Live Spatial Stage Preview */
+    .live-stage-preview {
+      position: relative;
+      height: 206px;
+      border-radius: 26px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      margin-bottom: 22px;
+      box-shadow: 0 24px 55px -16px rgba(0, 0, 0, 0.65);
+    }
+    #stagePreviewCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    .stage-overlay {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      padding: 14px 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      direction: ltr;
+    }
+    .stage-mock-capsule {
+      align-self: center;
+      padding: 5px 16px;
+      border-radius: 999px;
+      background: var(--surface-grad);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .stage-mock-orb {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+    .stage-mid-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .stage-mock-stack {
+      padding: 10px 14px;
+      border-radius: 18px;
+      background: var(--surface-grad);
+      border: 1px solid var(--border);
+      display: flex;
+      gap: 7px;
+    }
+    .stage-mock-app {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: rgba(148, 163, 184, 0.2);
+    }
+    .stage-mock-clock {
+      padding: 10px 18px;
+      border-radius: 20px;
+      background: var(--surface-grad);
+      border: 1px solid var(--border);
+      text-align: right;
+    }
+    .stage-mock-dock {
+      align-self: center;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: var(--surface-grad);
+      border: 1px solid var(--border);
+      display: flex;
+      gap: 8px;
+    }
+    .stage-dock-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 6px;
+      background: rgba(148, 163, 184, 0.25);
+    }
+    .stage-dock-dot.accent {
+      background: var(--accent);
+    }
+
+    /* 4 Signature Worlds Grid */
+    .worlds-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .world-card {
+      padding: 18px 20px;
+      border-radius: 24px;
+      cursor: pointer;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .world-card:hover {
+      transform: translateY(-2.5px);
+      border-color: var(--border-hi);
+    }
+    .world-card.selected {
+      border-color: var(--accent);
+      box-shadow:
+        0 0 0 1.5px var(--accent),
+        0 20px 44px -12px rgba(0, 0, 0, 0.55);
+    }
+
+    .world-swatch {
+      height: 68px;
+      border-radius: 16px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      direction: ltr;
+    }
+    .swatch-dots {
+      display: flex;
+      gap: 6px;
+    }
+    .swatch-dots span {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 1px solid rgba(255,255,255,0.3);
+    }
+
+    .world-meta-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .world-title {
+      font-size: 16.5px;
+      font-weight: 700;
+    }
+    .world-en {
+      font-family: var(--font-display);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .world-desc {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
+    /* Bento Config Panels */
+    .bento-panel {
+      padding: 20px 24px;
+      margin-bottom: 18px;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .panel-title {
+      font-size: 16px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .panel-title svg {
+      color: var(--accent);
+    }
+
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 13px 0;
+      border-top: 1px solid var(--border);
+    }
+    .setting-row:first-of-type {
+      border-top: none;
+    }
+    .setting-name {
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .setting-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    input[type="range"] {
+      accent-color: var(--accent);
+      width: 175px;
+      cursor: pointer;
+    }
+
+    input[type="color"] {
+      width: 38px;
+      height: 32px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: transparent;
+      cursor: pointer;
+      padding: 2px;
+    }
+
+    .aura-input, .aura-select {
+      padding: 8px 13px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.08);
+      color: var(--text);
+      font-family: var(--font-hebrew);
+      font-size: 13px;
+      outline: none;
+      user-select: text;
+    }
+    body.light-mode .aura-input, body.light-mode .aura-select {
+      background: #ffffff;
+      color: #1c1917;
+    }
+
+    .pill-tabs {
+      display: inline-flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .pill-tab {
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--font-hebrew);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .pill-tab:hover {
+      color: var(--text);
+      border-color: var(--border-hi);
+    }
+    .pill-tab.active {
+      background: var(--accent);
+      border-color: transparent;
+      color: #ffffff;
+    }
+
+    /* Dock Pin Chips */
+    .pins-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .pin-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.08);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .pin-pill img {
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+    }
+    .pin-del {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      padding: 0 2px;
+      font-size: 13px;
+    }
+    .pin-del:hover {
+      color: #ef4444;
+    }
+
+    /* Icon Studio Gallery */
+    .icon-gallery {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+      max-height: 250px;
+      overflow-y: auto;
+      padding: 4px;
+    }
+    .icon-tile {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 6px;
+      border-radius: 16px;
+      background: rgba(148, 163, 184, 0.05);
+      border: 1px solid var(--border);
+      text-align: center;
+    }
+    .icon-tile img {
+      width: 52px;
+      height: 52px;
+      object-fit: contain;
+    }
+    .icon-tile span {
+      font-size: 11px;
+      max-width: 80px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .toast-pill {
+      position: fixed;
+      bottom: 24px;
+      left: 28px;
+      padding: 11px 20px;
+      border-radius: 999px;
+      background: var(--surface-elevated);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.5);
+      transform: translateY(80px);
+      opacity: 0;
+      transition: 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 200;
+      pointer-events: none;
+    }
+    .toast-pill.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <div class="studio-ambient"></div>
+
+  <div class="studio-frame">
+    <!-- Top Chrome -->
+    <header class="studio-topbar">
+      <div class="brand-lockup">
+        <div id="brandJewel" class="brand-jewel"></div>
+        <div>
+          <div class="brand-name">AURA OS <span style="opacity:0.45;font-weight:400;">// STUDIO 2.0</span></div>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <button id="topCmdBtn" class="btn-subtle" style="padding:7px 14px;"></button>
+        <button id="topResetBtn" class="btn-subtle" style="padding:7px 14px;"></button>
+        <button class="chrome-btn" data-win="minimize" id="winMin" title="מזער"></button>
+        <button class="chrome-btn" data-win="maximize" id="winMax" title="הגדל"></button>
+        <button class="chrome-btn close-btn" data-win="close-to-tray" id="winClose" title="הסתר למגש המערכת"></button>
+      </div>
+    </header>
+
+    <div class="studio-body">
+      <!-- Navigation Rail -->
+      <aside class="studio-rail">
+        <nav class="rail-nav">
+          <button class="rail-item active" data-tab="worlds" id="navWorlds"></button>
+          <button class="rail-item" data-tab="shell" id="navShell"></button>
+          <button class="rail-item" data-tab="stacks" id="navStacks"></button>
+          <button class="rail-item" data-tab="objects" id="navObjects"></button>
+          <button class="rail-item" data-tab="shaders" id="navShaders"></button>
+        </nav>
+
+        <div class="rail-telemetry aura-surface">
+          <div class="rail-tel-row">
+            <span class="mono-tag">CPU LOAD</span>
+            <span id="railCpu" class="mono-tag" style="color:var(--accent);">0%</span>
+          </div>
+          <div class="rail-bar"><div id="railCpuBar" style="width:12%"></div></div>
+
+          <div class="rail-tel-row">
+            <span class="mono-tag">MEMORY</span>
+            <span id="railRam" class="mono-tag">0%</span>
+          </div>
+          <div class="rail-bar" style="margin-bottom:12px;"><div id="railRamBar" style="width:45%"></div></div>
+
+          <button id="quitFullBtn" class="btn-subtle" style="width:100%;padding:8px 12px;font-size:11.5px;"></button>
+        </div>
+      </aside>
+
+      <!-- Main Viewport -->
+      <main class="studio-viewport">
+        <!-- PANE 1: DESIGN WORLDS -->
+        <section id="pane-worlds" class="view-pane active">
+          <div class="hero-head">
+            <div>
+              <div class="hero-kicker mono-tag">SPATIAL DESIGN ENGINE</div>
+              <h1 class="hero-title">עולמות עיצוב חומריים</h1>
+              <p class="hero-sub">ארבע שפות עיצוב מקוריות שנבנו מאפס – לא ווינדוס ולא לינוקס. כל בחירה משנה טיפוגרפיה, מרקם זכוכית, תאורה, קפסולה ודוק בזמן אמת.</p>
+            </div>
+          </div>
+
+          <!-- Live Interactive Spatial Stage Preview -->
+          <div class="live-stage-preview">
+            <canvas id="stagePreviewCanvas" width="880" height="220"></canvas>
+            <div class="stage-overlay">
+              <div class="stage-mock-capsule">
+                <span class="stage-mock-orb"></span>
+                <span class="mono-tag">AURA CAPSULE // LIVE</span>
+                <span id="previewTimeMini" class="num-display dot-capable">02:45</span>
+              </div>
+              <div class="stage-mid-row">
+                <div class="stage-mock-stack">
+                  <div class="stage-mock-app"></div>
+                  <div class="stage-mock-app"></div>
+                  <div class="stage-mock-app"></div>
+                </div>
+                <div class="stage-mock-clock">
+                  <div id="previewClockHero" class="num-display dot-capable" style="font-size:28px;font-weight:300;line-height:1;">02:45</div>
+                  <div class="mono-tag" style="color:var(--accent);margin-top:4px;">SPATIAL OBJECTS</div>
+                </div>
+              </div>
+              <div class="stage-mock-dock">
+                <div class="stage-dock-dot accent"></div>
+                <div class="stage-dock-dot"></div>
+                <div class="stage-dock-dot"></div>
+                <div class="stage-dock-dot"></div>
+                <div class="stage-dock-dot"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="worldsGrid" class="worlds-grid"></div>
+
+          <div class="bento-panel aura-surface">
+            <div class="panel-head">
+              <div class="panel-title" id="customPanelTitle"></div>
+              <label class="aura-switch">
+                <input type="checkbox" id="customToggle" />
+                <span class="aura-switch-track"></span>
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">צבעי אור והדגשה (Primary & Refraction)</div>
+                <div class="setting-sub">קובע את גוון הקפסולה, ההילות ומחווני האודיו</div>
+              </div>
+              <div style="display:flex;gap:10px;">
+                <input type="color" id="cAccent1" value="#818cf8" />
+                <input type="color" id="cAccent2" value="#38bdf8" />
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">גיאומטריית פינות (Squircle Curvature)</div>
+                <div class="setting-sub">מפינות טכניות חדות ועד קפסולות אורגניות</div>
+              </div>
+              <input type="range" id="cRadius" min="8" max="34" value="28" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">עוצמת הילה מרחבית (Ambient Bloom)</div>
+              </div>
+              <input type="range" id="cGlow" min="0" max="100" value="55" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">משוב סאונד טקטילי עדין (Harmonic UI Ticks)</div>
+                <div class="setting-sub">צליל אקוסטי זעיר בפתיחת הקפסולה והחלפת עולמות</div>
+              </div>
+              <label class="aura-switch">
+                <input type="checkbox" id="soundFxToggle" checked />
+                <span class="aura-switch-track"></span>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <!-- PANE 2: SHELL (CAPSULE, DOCK & TASKBAR) -->
+        <section id="pane-shell" class="view-pane">
+          <div class="hero-head">
+            <div>
+              <div class="hero-kicker mono-tag">SPATIAL SHELL ARCHITECTURE</div>
+              <h1 class="hero-title">הקפסולה החיה, הדוק ושורת המשימות</h1>
+              <p class="hero-sub">החלף את שורת המשימות הישנה של ווינדוס במעטפת מרחבית חיה בראש ובתחתית המסך.</p>
+            </div>
+          </div>
+
+          <div class="bento-panel aura-surface">
+            <div class="panel-head">
+              <div class="panel-title" id="capsuleTitle"></div>
+              <label class="aura-switch">
+                <input type="checkbox" id="capsuleToggle" checked />
+                <span class="aura-switch-track"></span>
+              </label>
+            </div>
+            <p class="setting-sub" style="margin:0;">
+              יושבת בראש המסך עם כדור פלזמה שנושם לפי המוזיקה שלך. מעבר עכבר פותח באנימציית קפיץ בקרת מדיה, מדדי מערכת ופעולות מהירות.
+            </p>
+          </div>
+
+          <div class="bento-panel aura-surface">
+            <div class="panel-head">
+              <div class="panel-title" id="dockTitle"></div>
+              <label class="aura-switch">
+                <input type="checkbox" id="dockToggle" checked />
+                <span class="aura-switch-track"></span>
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">הצג חלונות פתוחים בזמן אמת בתוך הדוק</div>
+                <div class="setting-sub">מאפשר לעבור בין תוכנות פתוחות או למזער אותן ישירות מהדוק של Aura</div>
+              </div>
+              <label class="aura-switch">
+                <input type="checkbox" id="dockOpenWinsToggle" checked />
+                <span class="aura-switch-track"></span>
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">גודל אייקונים ואפקט הגדלה גלית</div>
+              </div>
+              <div style="display:flex;gap:14px;align-items:center;">
+                <input type="range" id="dockSizeRange" min="42" max="66" value="50" style="width:115px;" />
+                <input type="range" id="dockMagRange" min="100" max="170" value="138" style="width:115px;" />
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">הסתרה חכמה כשחלון מוגדל למסך מלא</div>
+              </div>
+              <label class="aura-switch">
+                <input type="checkbox" id="dockDodgeToggle" checked />
+                <span class="aura-switch-track"></span>
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">אייקונים אחידים של Aura בדוק</div>
+                <div class="setting-sub">החלף סמלים צבעוניים בסמלי המערכת האחידים של העולם הנבחר</div>
+              </div>
+              <label class="aura-switch">
+                <input type="checkbox" id="dockThemedToggle" />
+                <span class="aura-switch-track"></span>
+              </label>
+            </div>
+
+            <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+              <div class="setting-name" style="margin-bottom:8px;">אפליקציות קבועות בדוק:</div>
+              <div id="pinsWrap" class="pins-wrap"></div>
+              <div style="display:flex;gap:8px;margin-top:12px;">
+                <select id="pinAppSelect" class="aura-select" style="flex:1;"></select>
+                <button id="pinAddBtn" class="btn-aura">+ הוסף לדוק</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="bento-panel aura-surface">
+            <div class="panel-head">
+              <div class="panel-title">מצב שורת המשימות של Windows (Immersion Mode)</div>
+            </div>
+            <div class="setting-row" style="border-top:none;padding-top:0;">
+              <div>
+                <div class="setting-name">בחר כיצד תתנהג שורת המשימות המקורית</div>
+                <div class="setting-sub">מומלץ לבחור ב-<strong>Aura מלא (הסתר Taskbar)</strong> לחוויה נקייה וחדשה לחלוטין!</div>
+              </div>
+              <div class="pill-tabs" id="tbModeTabs">
+                <button class="pill-tab" data-tb="dock_only">Aura מלא (ללא Taskbar)</button>
+                <button class="pill-tab" data-tb="clear">שקוף</button>
+                <button class="pill-tab" data-tb="glass">זכוכית</button>
+                <button class="pill-tab" data-tb="tinted">כהה אחיד</button>
+                <button class="pill-tab" data-tb="default">רגיל</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PANE 3: STACKS & ICON STUDIO -->
+        <section id="pane-stacks" class="view-pane">
+          <div class="hero-head">
+            <div>
+              <div class="hero-kicker mono-tag">MAGNETIC STACKS & ICON ENGINE</div>
+              <h1 class="hero-title">אייקונים ומרחב שולחן העבודה</h1>
+              <p class="hero-sub">העלים את הבלגן של ווינדוס לטובת Stacks מגנטיים מתקפלים וחבילות אייקונים ברזולוציית Retina.</p>
+            </div>
+          </div>
+
+          <div class="bento-panel aura-surface">
+            <div class="setting-row" style="padding-top:0;">
+              <div>
+                <div class="setting-name">הסתר את האייקונים הישנים של Windows משולחן העבודה</div>
+                <div class="setting-sub">מומלץ! מנקה מיד את המסך ומשאיר רק את ה-Stacks המעוצבים של Aura (קיצור: Alt+D)</div>
+              </div>
+              <label class="aura-switch">
+                <input type="checkbox" id="hideWinIconsToggle" />
+                <span class="aura-switch-track"></span>
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">הצג Stacks מגנטיים על שולחן העבודה</div>
+                <div class="setting-sub">לחיצה על חץ הקיפול בכל Stack הופכת אותו לקפסולה צפה מינימליסטית</div>
+              </div>
+              <label class="aura-switch">
+                <input type="checkbox" id="stacksEnabledToggle" checked />
+                <span class="aura-switch-track"></span>
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">סגנון סמלים אחיד בתוך ה-Stacks</div>
+                <div class="setting-sub">כשכבוי, מוצגים האייקונים המקוריים של המשחקים והתוכנות על משטחי זכוכית</div>
+              </div>
+              <label class="aura-switch">
+                <input type="checkbox" id="stacksThemedToggle" />
+                <span class="aura-switch-track"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="bento-panel aura-surface">
+            <div class="panel-head">
+              <div class="panel-title">מחולל קובצי אייקונים (.ICO) אמיתיים ל-Windows</div>
+              <span class="tag-chip">AUTO BACKUP</span>
+            </div>
+
+            <div class="pill-tabs" id="iconStyleTabs" style="margin-bottom:12px;">
+              <button class="pill-tab active" data-istyle="aether">Aether Spatial</button>
+              <button class="pill-tab" data-istyle="nothing">Monolith Dot</button>
+              <button class="pill-tab" data-istyle="solaire">Solaire Ceramic</button>
+              <button class="pill-tab" data-istyle="kinetic">Kinetic OLED</button>
+            </div>
+
+            <div id="iconGallery" class="icon-gallery"></div>
+
+            <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;">
+              <button id="applyIcoBtn" class="btn-aura">החל חבילת אייקונים על תיקיות וקיצורי הדסקטופ</button>
+              <button id="restoreIcoBtn" class="btn-subtle">שחזר אייקונים מקוריים מגיבוי</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- PANE 4: SCULPTURAL OBJECTS -->
+        <section id="pane-objects" class="view-pane">
+          <div class="hero-head">
+            <div>
+              <div class="hero-kicker mono-tag">DESKTOP SCULPTURES</div>
+              <h1 class="hero-title">אובייקטים חיים על המסך</h1>
+              <p class="hero-sub">ניתנים לגרירה חופשית מכל נקודה על גבי האובייקט, ללא כותרות מיותרות.</p>
+            </div>
+            <button id="arrangeObjectsBtn" class="btn-subtle">סידור מיקומים מחדש</button>
+          </div>
+
+          <div class="bento-panel aura-surface">
+            <div class="setting-row" style="padding-top:0;">
+              <div>
+                <div class="setting-name">הפעל שכבת אובייקטים מרחביים</div>
+              </div>
+              <label class="aura-switch">
+                <input type="checkbox" id="objMasterToggle" checked />
+                <span class="aura-switch-track"></span>
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">שעון אדריכלי, תאריך ומזג אוויר חי</div>
+                <div class="setting-sub">משתנה אוטומטית למטריצת נקודות בעולם Monolith Dot</div>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <input type="text" id="userNameField" class="aura-input" placeholder="השם שלך..." style="width:130px;" />
+                <select id="cityField" class="aura-select">
+                  <option value="תל אביב|32.0853|34.7818">תל אביב</option>
+                  <option value="ירושלים|31.7683|35.2137">ירושלים</option>
+                  <option value="חיפה|32.7940|34.9896">חיפה</option>
+                  <option value="באר שבע|31.2530|34.7915">באר שבע</option>
+                  <option value="אילת|29.5577|34.9519">אילת</option>
+                  <option value="הרצליה|32.1624|34.8447">הרצליה</option>
+                </select>
+                <label class="aura-switch">
+                  <input type="checkbox" id="objClockToggle" checked />
+                  <span class="aura-switch-track"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">ליבת Bento לניטור מערכת (CPU Spline, RAM, SSD)</div>
+              </div>
+              <label class="aura-switch">
+                <input type="checkbox" id="objTelToggle" checked />
+                <span class="aura-switch-track"></span>
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">Sonic Deck — ספקטרום חי לסאונד המחשב וסינתיסייזר אווירה</div>
+              </div>
+              <label class="aura-switch">
+                <input type="checkbox" id="objMediaToggle" checked />
+                <span class="aura-switch-track"></span>
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">קפסולת פוקוס ולוח מחשבות</div>
+              </div>
+              <label class="aura-switch">
+                <input type="checkbox" id="objFocusToggle" checked />
+                <span class="aura-switch-track"></span>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <!-- PANE 5: LIVING SHADERS & COMMANDS -->
+        <section id="pane-shaders" class="view-pane">
+          <div class="hero-head">
+            <div>
+              <div class="hero-kicker mono-tag">GENERATIVE ATMOSPHERE</div>
+              <h1 class="hero-title">טפטים ריאקטיביים ופקודות מערכת</h1>
+              <p class="hero-sub">שיידרים חיים שמגיבים לעוצמת המוזיקה במחשב או ייצוא 2K ישיר לשולחן העבודה.</p>
+            </div>
+            <button id="launchPaletteBtn" class="btn-aura">פתח שורת פקודה (Alt+Space)</button>
+          </div>
+
+          <div class="bento-panel aura-surface">
+            <div class="setting-row" style="padding-top:0;">
+              <div>
+                <div class="setting-name">טפט חי מונפש וריאקטיבי לסאונד (Live Shader)</div>
+                <div class="setting-sub">רץ ב-60fps מאחורי האובייקטים וה-Stacks של Aura</div>
+              </div>
+              <label class="aura-switch">
+                <input type="checkbox" id="liveShaderToggle" />
+                <span class="aura-switch-track"></span>
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">סצנת שיידר</div>
+              </div>
+              <div class="pill-tabs" id="shaderTabs">
+                <button class="pill-tab active" data-wp="aether">Aether Silk</button>
+                <button class="pill-tab" data-wp="dotfield">Dot Matrix</button>
+                <button class="pill-tab" data-wp="solaire">Solaire Sun</button>
+                <button class="pill-tab" data-wp="kinetic">Kinetic Laser</button>
+                <button class="pill-tab" data-wp="nebula">Deep Cosmos</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">מהירות זרימה</div>
+              </div>
+              <input type="range" id="shaderSpeed" min="25" max="220" value="100" />
+            </div>
+
+            <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;">
+              <button id="exportWpBtn" class="btn-aura">קבע כטפט הרשמי של Windows (2560×1440)</button>
+              <button id="darkWinBtn" class="btn-subtle">מצב כהה ב-Windows</button>
+              <button id="lightWinBtn" class="btn-subtle">מצב בהיר ב-Windows</button>
+            </div>
+          </div>
+
+          <div class="bento-panel aura-surface">
+            <div class="panel-head">
+              <div class="panel-title">קיצורי מקלדת גלובליים</div>
+            </div>
+            <div class="setting-row" style="padding-top:4px;">
+              <div class="setting-name">פתיחת שורת הפקודות המרחבית (חלונות פתוחים, אפליקציות, חישובים)</div>
+              <span class="tag-chip">ALT + SPACE</span>
+            </div>
+            <div class="setting-row">
+              <div class="setting-name">ניקוי מסך מהיר (הסתרה / הצגה של אייקוני Windows)</div>
+              <span class="tag-chip">ALT + D</span>
+            </div>
+            <div class="setting-row">
+              <div class="setting-name">מעבר מהיר בין 4 עולמות העיצוב</div>
+              <span class="tag-chip">ALT + T</span>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div id="toastPill" class="toast-pill"></div>
+
+  <script src="shared-ui.js"></script>
+  <script src="control-center.js"></script>
+</body>
+</html>
