@@ -7,12 +7,21 @@ const {
   globalShortcut,
   screen,
   shell,
-  nativeImage
+  nativeImage,
+  desktopCapturer
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { NativeBridge } = require('./nativeBridge');
 const { THEMES, DEFAULT_CONFIG } = require('../shared/themes');
+const {
+  LAYOUT_PRESETS,
+  computeSmartLayoutPatch,
+  resolveSpatialCollisions,
+  parseAiActionsFromReply,
+  inferFallbackActionsFromPrompt,
+  buildSpatialDirectorSystemPrompt
+} = require('./spatialLayout');
 
 // Portable self-contained data storage
 const portableDataDir = path.join(__dirname, '../../data');
@@ -44,6 +53,9 @@ const activeAiAborts = new Map();
 let cachedGeminiModel = null;
 let cachedGroqModel = null;
 let cachedOpenRouterFreeModel = null;
+let previousConfigSnapshot = null;
+let aiWindowMode = 'expanded';
+let needsLayoutMigration = false;
 
 let config = null;
 let scannedApps = [];
@@ -128,11 +140,13 @@ function loadConfig() {
     if (fs.existsSync(p)) {
       const raw = JSON.parse(fs.readFileSync(p, 'utf8'));
       if (raw && raw.version === 2 && THEMES[raw.themeId]) {
+        needsLayoutMigration = !raw.layoutVersion || raw.layoutVersion < 4;
         config = deepMerge(DEFAULT_CONFIG, raw);
         return;
       }
     }
   } catch (_) {}
+  needsLayoutMigration = true;
   config = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
 }
 
@@ -162,6 +176,9 @@ function getFullState() {
     config,
     themes: THEMES,
     effectiveTheme: getEffectiveTheme(),
+    layoutPresets: LAYOUT_PRESETS,
+    canUndoAi: !!previousConfigSnapshot,
+    aiWindowMode,
     apps: scannedApps,
     desktopItems,
     telemetry: lastTelemetry
@@ -174,15 +191,23 @@ function allWindows() {
   );
 }
 
-async function applyOverlayWindowStyle(win, noActivate = true) {
+async function applyOverlayWindowStyle(win, noActivate = true, stressNcActivate = false) {
   if (!win || win.isDestroyed() || !nativeBridge) return null;
   const hwnd = getWindowHwndString(win);
   if (!hwnd || hwnd === '0') return null;
   try {
-    return await nativeBridge.call('style_overlay_window', { hwnd, noActivate });
+    return await nativeBridge.call('style_overlay_window', { hwnd, noActivate, stressNcActivate });
   } catch (_) {
     return null;
   }
+}
+
+function guardFramelessOverlay(win, noActivate = true) {
+  if (!win || win.isDestroyed()) return;
+  applyOverlayWindowStyle(win, noActivate);
+  win.on('focus', () => applyOverlayWindowStyle(win, noActivate));
+  win.on('blur', () => applyOverlayWindowStyle(win, noActivate));
+  win.on('show', () => applyOverlayWindowStyle(win, noActivate));
 }
 
 function broadcastState() {
@@ -399,10 +424,15 @@ function createCapsuleWindow() {
     ...getCapsuleBounds(),
     title: '',
     frame: false,
+    thickFrame: false,
     transparent: true,
     backgroundColor: '#00000000',
     resizable: false,
     movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    focusable: false,
     skipTaskbar: true,
     hasShadow: false,
     webPreferences: {
@@ -414,7 +444,7 @@ function createCapsuleWindow() {
 
   capsuleWindow.setAlwaysOnTop(true, 'pop-up-menu');
   capsuleWindow.setIgnoreMouseEvents(true, { forward: true });
-  applyOverlayWindowStyle(capsuleWindow, true);
+  guardFramelessOverlay(capsuleWindow, true);
   capsuleWindow.webContents.on('did-finish-load', () => {
     applyOverlayWindowStyle(capsuleWindow, true);
     if (capsuleWindow && !capsuleWindow.isDestroyed()) {
@@ -454,10 +484,15 @@ function createDockWindow() {
     ...getDockBounds(),
     title: '',
     frame: false,
+    thickFrame: false,
     transparent: true,
     backgroundColor: '#00000000',
     resizable: false,
     movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    focusable: false,
     skipTaskbar: true,
     hasShadow: false,
     webPreferences: {
@@ -469,7 +504,7 @@ function createDockWindow() {
 
   dockWindow.setAlwaysOnTop(true, 'pop-up-menu');
   dockWindow.setIgnoreMouseEvents(true, { forward: true });
-  applyOverlayWindowStyle(dockWindow, true);
+  guardFramelessOverlay(dockWindow, true);
   dockWindow.webContents.on('did-finish-load', () => {
     applyOverlayWindowStyle(dockWindow, true);
     if (dockWindow && !dockWindow.isDestroyed()) {
@@ -504,12 +539,16 @@ function createDesktopWindow() {
     y: bounds.y,
     width: bounds.width,
     height: bounds.height,
+    title: '',
     frame: false,
+    thickFrame: false,
     transparent: true,
+    backgroundColor: '#00000000',
     resizable: false,
     movable: false,
     minimizable: false,
     maximizable: false,
+    fullscreenable: false,
     skipTaskbar: true,
     hasShadow: false,
     webPreferences: {
@@ -519,6 +558,7 @@ function createDesktopWindow() {
     }
   });
 
+  guardFramelessOverlay(desktopWindow, false);
   desktopWindow.loadFile(path.join(__dirname, '../renderer/desktop-layer.html'));
 
   desktopWindow.webContents.on('did-finish-load', async () => {
@@ -529,6 +569,7 @@ function createDesktopWindow() {
         await nativeBridge.call('pin_desktop_window', { hwnd, pin: true });
       } catch (_) {}
     }
+    await applyOverlayWindowStyle(desktopWindow, false);
     desktopWindow.setIgnoreMouseEvents(true, { forward: true });
   });
 }
@@ -550,9 +591,13 @@ function createLauncherWindow() {
     title: '',
     show: false,
     frame: false,
+    thickFrame: false,
     transparent: true,
     backgroundColor: '#00000000',
     resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
     skipTaskbar: true,
     hasShadow: false,
     webPreferences: {
@@ -563,6 +608,7 @@ function createLauncherWindow() {
   });
 
   launcherWindow.setAlwaysOnTop(true, 'screen-saver');
+  guardFramelessOverlay(launcherWindow, false);
   launcherWindow.webContents.on('did-finish-load', () => {
     applyOverlayWindowStyle(launcherWindow, false);
   });
@@ -575,34 +621,55 @@ function createLauncherWindow() {
   });
 }
 
-function getDefaultAiBounds() {
+function getAiBoundsForMode(mode = aiWindowMode) {
   const primary = screen.getPrimaryDisplay();
-  const w = 388;
-  const h = 524;
-  const x = primary.bounds.x + 26;
-  const y = Math.max(primary.bounds.y + 60, primary.bounds.y + primary.bounds.height - h - 110);
-  return { x, y, width: w, height: h };
+  const { x: bx, y: by, width: sw, height: sh } = primary.bounds;
+  const dockReserve = config?.dock?.enabled === false ? 36 : config?.taskbar?.mode === 'dock_only' ? 112 : 152;
+  const marginX = Math.round(Math.max(22, Math.min(42, sw * 0.018)));
+
+  if (mode === 'pill') {
+    const w = 244;
+    const h = 58;
+    return {
+      x: bx + marginX,
+      y: Math.max(by + 64, by + sh - h - dockReserve),
+      width: w,
+      height: h
+    };
+  }
+
+  const w = 396;
+  const h = Math.min(542, Math.max(440, sh - dockReserve - 84));
+  const nonOverlapLeft = bx + Math.min(marginX + 348, Math.round(sw * 0.24));
+  const y = Math.max(by + 66, by + sh - h - dockReserve);
+  return { x: nonOverlapLeft, y, width: w, height: h };
 }
 
-function createAiWindow(showImmediately = false) {
+function createAiWindow(showImmediately = true) {
+  aiWindowMode = config?.ai?.compactMode ? 'pill' : 'expanded';
   if (aiWindow && !aiWindow.isDestroyed()) {
     if (showImmediately) {
+      applyOverlayWindowStyle(aiWindow, false);
       aiWindow.show();
-      aiWindow.focus();
-      aiWindow.webContents.send('aura:ai-shown');
+      if (aiWindowMode === 'expanded') aiWindow.focus();
+      aiWindow.webContents.send('aura:ai-shown', { mode: aiWindowMode });
     }
     return;
   }
 
-  const bounds = getDefaultAiBounds();
+  const bounds = getAiBoundsForMode(aiWindowMode);
   aiWindow = new BrowserWindow({
     ...bounds,
     title: '',
     show: showImmediately,
     frame: false,
+    thickFrame: false,
     transparent: true,
     backgroundColor: '#00000000',
     resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
     skipTaskbar: true,
     hasShadow: false,
     webPreferences: {
@@ -614,14 +681,17 @@ function createAiWindow(showImmediately = false) {
 
   const pinTop = config.ai ? config.ai.alwaysOnTop !== false : true;
   aiWindow.setAlwaysOnTop(pinTop, 'floating');
-  applyOverlayWindowStyle(aiWindow, false);
+  guardFramelessOverlay(aiWindow, false);
 
   aiWindow.webContents.on('did-finish-load', () => {
     applyOverlayWindowStyle(aiWindow, false);
-    if (showImmediately && aiWindow && !aiWindow.isDestroyed()) {
-      aiWindow.show();
-      aiWindow.focus();
-      aiWindow.webContents.send('aura:ai-shown');
+    if (aiWindow && !aiWindow.isDestroyed()) {
+      aiWindow.webContents.send('aura:ai-mode', aiWindowMode);
+      if (showImmediately) {
+        aiWindow.show();
+        if (aiWindowMode === 'expanded') aiWindow.focus();
+        aiWindow.webContents.send('aura:ai-shown', { mode: aiWindowMode });
+      }
     }
   });
 
@@ -635,18 +705,49 @@ function createAiWindow(showImmediately = false) {
   aiWindow.loadFile(path.join(__dirname, '../renderer/ai-companion.html'));
 }
 
+async function setAiWindowMode(nextMode) {
+  const mode = nextMode === 'pill' ? 'pill' : 'expanded';
+  aiWindowMode = mode;
+  config.ai = { ...(config.ai || {}), compactMode: mode === 'pill' };
+  saveConfig();
+
+  if (!aiWindow || aiWindow.isDestroyed()) {
+    createAiWindow(true);
+  } else {
+    aiWindow.setBounds(getAiBoundsForMode(mode));
+    await applyOverlayWindowStyle(aiWindow, false);
+    if (!aiWindow.isVisible()) aiWindow.show();
+    if (mode === 'expanded') aiWindow.focus();
+    aiWindow.webContents.send('aura:ai-mode', mode);
+  }
+  broadcastState();
+  return { ok: true, mode };
+}
+
+async function openAiWindowExpanded() {
+  await setAiWindowMode('expanded');
+  if (aiWindow && !aiWindow.isDestroyed()) {
+    aiWindow.show();
+    aiWindow.focus();
+    aiWindow.webContents.send('aura:ai-shown', { mode: 'expanded' });
+  }
+  return { ok: true, mode: 'expanded' };
+}
+
 function toggleAiWindow() {
   if (!aiWindow || aiWindow.isDestroyed()) {
+    config.ai = { ...(config.ai || {}), compactMode: false };
+    aiWindowMode = 'expanded';
+    saveConfig();
     createAiWindow(true);
     return;
   }
-  if (aiWindow.isVisible()) {
-    aiWindow.hide();
+  if (!aiWindow.isVisible()) {
+    openAiWindowExpanded();
+  } else if (aiWindowMode === 'pill') {
+    openAiWindowExpanded();
   } else {
-    applyOverlayWindowStyle(aiWindow, false);
-    aiWindow.show();
-    aiWindow.focus();
-    aiWindow.webContents.send('aura:ai-shown');
+    setAiWindowMode('pill');
   }
 }
 
@@ -725,7 +826,242 @@ async function syncNativeState() {
       opacity: config.taskbar.opacity,
       tintHex: config.taskbar.tintHex
     });
+    if (
+      typeof config.desktop?.nativeIconsVisible === 'boolean' &&
+      config.desktop.nativeIconsVisible !== lastTelemetry.desktopIconsVisible
+    ) {
+      const r = await nativeBridge.call('set_desktop_icons', {
+        visible: config.desktop.nativeIconsVisible
+      });
+      if (r && typeof r.visible === 'boolean') {
+        lastTelemetry.desktopIconsVisible = r.visible;
+      }
+    }
   } catch (_) {}
+}
+
+function saveUndoSnapshot() {
+  try {
+    previousConfigSnapshot = JSON.parse(
+      JSON.stringify({
+        themeId: config.themeId,
+        activeLayoutPreset: config.activeLayoutPreset || 'custom',
+        customOverrides: config.customOverrides,
+        capsule: config.capsule,
+        dock: {
+          enabled: config.dock.enabled,
+          iconSize: config.dock.iconSize,
+          magnification: config.dock.magnification
+        },
+        taskbar: config.taskbar,
+        desktop: {
+          nativeIconsVisible: config.desktop.nativeIconsVisible,
+          portalsEnabled: config.desktop.portalsEnabled,
+          portalUseThemedIcons: config.desktop.portalUseThemedIcons,
+          activeIconPackStyle: config.desktop.activeIconPackStyle,
+          portals: config.desktop.portals
+        },
+        widgets: config.widgets,
+        wallpaper: config.wallpaper
+      })
+    );
+  } catch (_) {}
+}
+
+async function applySmartLayoutPreset(presetId, recordUndo = true) {
+  if (recordUndo) saveUndoSnapshot();
+  const bounds = screen.getPrimaryDisplay().bounds;
+  const patch = computeSmartLayoutPatch(presetId, config, bounds);
+  return applyConfigUpdate(patch);
+}
+
+async function undoLastAiAction() {
+  if (!previousConfigSnapshot) {
+    return { ok: false, state: getFullState() };
+  }
+  const snap = previousConfigSnapshot;
+  previousConfigSnapshot = null;
+  const st = await applyConfigUpdate(snap);
+  return { ok: true, state: st };
+}
+
+async function executeAiActions(actions) {
+  if (!actions || typeof actions !== 'object') {
+    return { executedLabels: [], canUndo: !!previousConfigSnapshot };
+  }
+
+  if (actions.undo) {
+    const u = await undoLastAiAction();
+    return {
+      executedLabels: u.ok ? ['שוחזר הסידור הקודם'] : [],
+      canUndo: !!previousConfigSnapshot
+    };
+  }
+
+  saveUndoSnapshot();
+  const labels = [];
+  const bounds = screen.getPrimaryDisplay().bounds;
+
+  if (actions.themeId && THEMES[actions.themeId]) {
+    await applyThemeById(actions.themeId);
+    labels.push(`עולם עיצוב: ${THEMES[actions.themeId].hebrewName}`);
+  }
+
+  const patch = {};
+  let touchedCustomCoords = false;
+
+  if (actions.layoutPreset) {
+    const lp = computeSmartLayoutPatch(actions.layoutPreset, config, bounds);
+    Object.assign(patch, lp);
+    const presetMeta = LAYOUT_PRESETS.find((p) => p.id === lp.activeLayoutPreset);
+    labels.push(`פריסה: ${presetMeta ? presetMeta.name : lp.activeLayoutPreset}`);
+  }
+
+  if (actions.accent || actions.accent2 || typeof actions.radiusPx === 'number') {
+    patch.customOverrides = {
+      ...(config.customOverrides || {}),
+      enabled: true
+    };
+    if (typeof actions.accent === 'string' && actions.accent.startsWith('#')) {
+      patch.customOverrides.accent = actions.accent;
+      labels.push(`צבע הדגשה: ${actions.accent}`);
+    }
+    if (typeof actions.accent2 === 'string' && actions.accent2.startsWith('#')) {
+      patch.customOverrides.accent2 = actions.accent2;
+    }
+    if (typeof actions.radiusPx === 'number') {
+      patch.customOverrides.radiusPx = Math.max(8, Math.min(34, Math.round(actions.radiusPx)));
+    }
+  }
+
+  if (typeof actions.hideWindowsIcons === 'boolean') {
+    patch.desktop = {
+      ...(patch.desktop || {}),
+      nativeIconsVisible: !actions.hideWindowsIcons
+    };
+    if (!labels.some((l) => l.startsWith('פריסה:'))) {
+      labels.push(actions.hideWindowsIcons ? 'הוסתרו אייקוני Windows' : 'הוצגו אייקוני Windows');
+    }
+  }
+
+  if (
+    typeof actions.taskbarMode === 'string' &&
+    ['dock_only', 'clear', 'glass', 'tinted', 'default'].includes(actions.taskbarMode)
+  ) {
+    patch.taskbar = { ...(patch.taskbar || {}), mode: actions.taskbarMode };
+    const tbNames = {
+      dock_only: 'Aura מלא ללא Taskbar',
+      clear: 'שורת משימות שקופה',
+      glass: 'שורת משימות זכוכית',
+      tinted: 'שורת משימות כהה',
+      default: 'שורת משימות רגילה'
+    };
+    labels.push(tbNames[actions.taskbarMode] || 'עודכנה שורת המשימות');
+  }
+
+  if (typeof actions.liveWallpaper === 'boolean' || typeof actions.wallpaperPreset === 'string') {
+    patch.wallpaper = { ...(patch.wallpaper || {}) };
+    if (typeof actions.liveWallpaper === 'boolean') {
+      patch.wallpaper.liveEnabled = actions.liveWallpaper;
+      labels.push(actions.liveWallpaper ? 'הופעל שיידר טפט חי' : 'כובה טפט חי');
+    }
+    if (
+      typeof actions.wallpaperPreset === 'string' &&
+      ['aether', 'dotfield', 'solaire', 'kinetic', 'nebula'].includes(actions.wallpaperPreset)
+    ) {
+      patch.wallpaper.preset = actions.wallpaperPreset;
+    }
+  }
+
+  if (typeof actions.capsuleEnabled === 'boolean') {
+    patch.capsule = { enabled: actions.capsuleEnabled };
+    labels.push(actions.capsuleEnabled ? 'הופעלה הקפסולה העליונה' : 'הוסתרה הקפסולה העליונה');
+  }
+
+  if (typeof actions.dockEnabled === 'boolean' || typeof actions.dockIconSize === 'number') {
+    patch.dock = { ...(patch.dock || {}) };
+    if (typeof actions.dockEnabled === 'boolean') {
+      patch.dock.enabled = actions.dockEnabled;
+    }
+    if (typeof actions.dockIconSize === 'number') {
+      patch.dock.iconSize = Math.max(42, Math.min(66, Math.round(actions.dockIconSize)));
+      labels.push(`גודל דוק: ${patch.dock.iconSize}px`);
+    }
+  }
+
+  if (actions.widgets && typeof actions.widgets === 'object') {
+    patch.widgets = deepMerge(patch.widgets || {}, {});
+    for (const wKey of ['clock', 'telemetry', 'media', 'focus']) {
+      const spec = actions.widgets[wKey];
+      if (spec && typeof spec === 'object') {
+        const sub = {};
+        if (typeof spec.enabled === 'boolean') sub.enabled = spec.enabled;
+        if (typeof spec.x === 'number') {
+          sub.x = Math.max(0.01, Math.min(0.88, spec.x));
+          touchedCustomCoords = true;
+        }
+        if (typeof spec.y === 'number') {
+          sub.y = Math.max(0.04, Math.min(0.82, spec.y));
+          touchedCustomCoords = true;
+        }
+        if (typeof spec.showSeconds === 'boolean') sub.showSeconds = spec.showSeconds;
+        if (typeof spec.noteText === 'string') sub.noteText = spec.noteText;
+        patch.widgets[wKey] = { ...(patch.widgets[wKey] || {}), ...sub };
+      }
+    }
+    if (!actions.layoutPreset) {
+      patch.activeLayoutPreset = 'custom';
+      labels.push('עודכנו אובייקטי שולחן העבודה');
+    }
+  }
+
+  if (actions.stacks && typeof actions.stacks === 'object') {
+    patch.desktop = { ...(patch.desktop || {}) };
+    if (typeof actions.stacks.enabled === 'boolean') {
+      patch.desktop.portalsEnabled = actions.stacks.enabled;
+    }
+    const basePortals = patch.desktop.portals || config.desktop.portals || [];
+    if (actions.stacks.collapseAll) {
+      patch.desktop.portals = basePortals.map((p) => ({ ...p, collapsed: true }));
+      touchedCustomCoords = true;
+      labels.push('ה-Stacks קופלו לקפסולות נקיות');
+    } else if (actions.stacks.expandAll) {
+      patch.desktop.portals = basePortals.map((p) => ({ ...p, collapsed: false }));
+      touchedCustomCoords = true;
+      labels.push('ה-Stacks נפתחו במלואם');
+    }
+  }
+
+  if (Object.keys(patch).length > 0) {
+    let mergedPreview = deepMerge(config, patch);
+    if (touchedCustomCoords && !actions.layoutPreset) {
+      mergedPreview = resolveSpatialCollisions(mergedPreview, bounds);
+      patch.widgets = mergedPreview.widgets;
+      patch.desktop = mergedPreview.desktop;
+    }
+    await applyConfigUpdate(patch);
+  }
+
+  if (nativeBridge && (typeof actions.masterVolume === 'number' || typeof actions.masterMuted === 'boolean')) {
+    try {
+      const volPayload = {};
+      if (typeof actions.masterVolume === 'number') {
+        volPayload.volume = Math.max(0, Math.min(100, Math.round(actions.masterVolume)));
+      }
+      if (typeof actions.masterMuted === 'boolean') {
+        volPayload.muted = actions.masterMuted;
+      }
+      const res = await nativeBridge.call('set_master_volume', volPayload);
+      if (res && typeof res.masterVolume === 'number') {
+        lastTelemetry.masterVolume = res.masterVolume;
+        lastTelemetry.masterMuted = !!res.masterMuted;
+        broadcastTelemetry();
+        labels.push(res.masterMuted ? 'שמע המחשב הושתק' : `עוצמת שמע: ${res.masterVolume}%`);
+      }
+    } catch (_) {}
+  }
+
+  return { executedLabels: labels, canUndo: !!previousConfigSnapshot };
 }
 
 async function applyConfigUpdate(patch) {
@@ -923,11 +1259,16 @@ function registerIpc() {
     return nativeBridge.call('set_app_audio', payload || {});
   });
 
-  // ==================== Free Cloud AI Companion ====================
+  // ==================== Free Cloud AI Companion & Spatial Director ====================
   ipcMain.on('aura:toggle-ai', () => toggleAiWindow());
+  ipcMain.handle('aura:open-ai', () => openAiWindowExpanded());
   ipcMain.on('aura:hide-ai', () => {
     if (aiWindow && !aiWindow.isDestroyed()) aiWindow.hide();
   });
+  ipcMain.handle('aura:ai-set-mode', (_e, mode) => setAiWindowMode(mode));
+  ipcMain.handle('aura:get-layout-presets', () => LAYOUT_PRESETS);
+  ipcMain.handle('aura:apply-layout-preset', (_e, presetId) => applySmartLayoutPreset(presetId, true));
+  ipcMain.handle('aura:ai-undo', () => undoLastAiAction());
 
   ipcMain.handle('aura:ai-set-on-top', (_e, onTop) => {
     const val = !!onTop;
@@ -1064,6 +1405,7 @@ function registerIpc() {
     if (target && !target.isDestroyed()) {
       if (ignore) target.setIgnoreMouseEvents(true, { forward: true });
       else target.setIgnoreMouseEvents(false);
+      applyOverlayWindowStyle(target, windowName !== 'desktop');
     }
   });
 }
@@ -1132,7 +1474,7 @@ async function discoverOpenRouterFreeModel(signal) {
   return 'openrouter/free';
 }
 
-async function emitSmoothText(sender, reqId, fullText, modelLabel, signal) {
+async function emitSmoothText(sender, reqId, fullText, modelLabel, signal, extraDone = {}) {
   const words = fullText.split(/(\s+)/);
   let built = '';
   for (let i = 0; i < words.length; i += 2) {
@@ -1147,7 +1489,7 @@ async function emitSmoothText(sender, reqId, fullText, modelLabel, signal) {
     }
   }
   if (!sender.isDestroyed()) {
-    sender.send('aura:ai-stream', { reqId, delta: '', fullText, done: true, modelLabel });
+    sender.send('aura:ai-stream', { reqId, delta: '', fullText, done: true, modelLabel, ...extraDone });
   }
 }
 
@@ -1158,11 +1500,8 @@ async function handleCloudAiChat(sender, { reqId, messages }) {
 
   const provider = config.ai?.provider || 'pollinations';
   const secrets = loadAiSecrets();
-  const activeWorld = THEMES[config.themeId]?.hebrewName || 'Aura Spatial';
-
-  const systemPrompt =
-    `אתה Aura AI — עוזר ענן חכם, מהיר ואלגנטי המשולב בתוך מערכת שולחן העבודה Aura OS 2.0 (עולם עיצוב פעיל: ${activeWorld}, CPU: ${Math.round(lastTelemetry.cpu || 0)}%, RAM: ${Math.round(lastTelemetry.ramPercent || 0)}%). ` +
-    'ענה בעברית טבעית, ברורה, תמציתית ונעימה (או בשפה שבה המשתמש פנה אליך). הימנע מחפירות מיותרות.';
+  const bounds = screen.getPrimaryDisplay().bounds;
+  const systemPrompt = buildSpatialDirectorSystemPrompt(config, lastTelemetry, bounds);
 
   const cleanHistory = (Array.isArray(messages) ? messages : [])
     .slice(-12)
@@ -1171,6 +1510,8 @@ async function handleCloudAiChat(sender, { reqId, messages }) {
       content: String(m.content || '').slice(0, 6000)
     }))
     .filter((m) => m.content.trim().length > 0);
+
+  const lastUserMsg = [...cleanHistory].reverse().find((m) => m.role === 'user')?.content || '';
 
   try {
     let replyText = '';
@@ -1293,12 +1634,56 @@ async function handleCloudAiChat(sender, { reqId, messages }) {
       throw new Error('לא התקבלה תשובה מהענן. נסה שוב בעוד רגע.');
     }
 
-    await emitSmoothText(sender, id, replyText, modelLabel, abortCtrl.signal);
-    return { ok: true, reqId: id, text: replyText, modelLabel };
+    const parsed = parseAiActionsFromReply(replyText);
+    const effectiveActions = parsed.actions || inferFallbackActionsFromPrompt(lastUserMsg);
+    let executedActions = [];
+    if (effectiveActions) {
+      const execRes = await executeAiActions(effectiveActions);
+      executedActions = execRes.executedLabels || [];
+    }
+
+    const displayReply =
+      parsed.cleanText ||
+      (executedActions.length > 0
+        ? 'סידרתי ועדכנתי את שולחן העבודה שלך בזמן אמת.'
+        : replyText);
+
+    await emitSmoothText(sender, id, displayReply, modelLabel, abortCtrl.signal, {
+      executedActions,
+      canUndo: !!previousConfigSnapshot
+    });
+    return {
+      ok: true,
+      reqId: id,
+      text: displayReply,
+      modelLabel,
+      executedActions,
+      canUndo: !!previousConfigSnapshot
+    };
   } catch (err) {
     if (abortCtrl.signal.aborted) {
       return { ok: false, aborted: true, reqId: id };
     }
+    // Resilient Local Spatial Director fallback if cloud fails on an explicit desktop layout command
+    const localActions = inferFallbackActionsFromPrompt(lastUserMsg);
+    if (localActions) {
+      const execRes = await executeAiActions(localActions);
+      const executedActions = execRes.executedLabels || [];
+      const fallbackReply = 'בוצע מיד — סידרתי ועיצבתי מחדש את שולחן העבודה שלך.';
+      await emitSmoothText(sender, id, fallbackReply, 'Aura Spatial Director', abortCtrl.signal, {
+        executedActions,
+        canUndo: !!previousConfigSnapshot
+      });
+      return {
+        ok: true,
+        reqId: id,
+        text: fallbackReply,
+        modelLabel: 'Aura Spatial Director',
+        executedActions,
+        canUndo: !!previousConfigSnapshot
+      };
+    }
+
     const msg = err && err.message ? err.message : 'שגיאת חיבור לענן ה-AI';
     if (!sender.isDestroyed()) {
       sender.send('aura:ai-stream', { reqId: id, error: msg, done: true });
@@ -1328,7 +1713,25 @@ async function pollTelemetry() {
 app.on('second-instance', () => createControlWindow());
 
 app.whenReady().then(async () => {
+  Menu.setApplicationMenu(null);
   loadConfig();
+
+  // One-time spatial geometry upgrade so legacy scattered/clipped widget layouts snap cleanly into place
+  if (needsLayoutMigration) {
+    const prevNative = config.desktop?.nativeIconsVisible;
+    const upgraded = computeSmartLayoutPatch(
+      'studio_symmetric',
+      config,
+      screen.getPrimaryDisplay().bounds
+    );
+    config = deepMerge(config, upgraded);
+    if (typeof prevNative === 'boolean') {
+      config.desktop.nativeIconsVisible = prevNative;
+    }
+    config.layoutVersion = 4;
+    saveConfig();
+  }
+
   registerIpc();
 
   const nativeExe = path.join(__dirname, '../../bin/AuraNative.exe');
@@ -1343,17 +1746,18 @@ app.whenReady().then(async () => {
 
   await scanAndEnrichApps();
   await pollTelemetry();
-  config.desktop.nativeIconsVisible = lastTelemetry.desktopIconsVisible;
 
   if (!isVerifyMode) {
     await syncNativeState();
+  } else {
+    config.desktop.nativeIconsVisible = lastTelemetry.desktopIconsVisible;
   }
 
   createDesktopWindow();
   createCapsuleWindow();
   createDockWindow();
   createLauncherWindow();
-  createAiWindow(isVerifyMode);
+  createAiWindow(true);
   createControlWindow();
   createSystemTray();
 
@@ -1373,6 +1777,7 @@ app.whenReady().then(async () => {
   screen.on('display-metrics-changed', () => {
     if (capsuleWindow && !capsuleWindow.isDestroyed()) capsuleWindow.setBounds(getCapsuleBounds());
     if (dockWindow && !dockWindow.isDestroyed()) dockWindow.setBounds(getDockBounds());
+    if (aiWindow && !aiWindow.isDestroyed()) aiWindow.setBounds(getAiBoundsForMode(aiWindowMode));
     if (desktopWindow && !desktopWindow.isDestroyed()) createDesktopWindow();
   });
 
@@ -1403,16 +1808,104 @@ app.whenReady().then(async () => {
     }
 
     setTimeout(async () => {
-      const capStyle = await applyOverlayWindowStyle(capsuleWindow, true);
-      const dockStyle = await applyOverlayWindowStyle(dockWindow, true);
-      const aiStyle = await applyOverlayWindowStyle(aiWindow, false);
+      if (outDir) {
+        fs.mkdirSync(outDir, { recursive: true });
+      }
+
+      // 1. Capture Aura Studio (including navigating to the new AI tab) before hiding it for desktop screen proof
+      if (outDir && controlWindow && !controlWindow.isDestroyed()) {
+        try {
+          controlWindow.webContents.send('aura:navigate-tab', 'ai');
+          await new Promise((r) => setTimeout(r, 260));
+          const imgStudio = await controlWindow.webContents.capturePage();
+          fs.writeFileSync(path.join(outDir, 'v2-studio.png'), imgStudio.toPNG());
+        } catch (_) {}
+      }
+
+      // 2. Hide Studio so real CopyFromScreen shows the full desktop, widgets, stacks, capsule, dock, and AI window
+      if (controlWindow && !controlWindow.isDestroyed()) {
+        controlWindow.hide();
+      }
+      if (aiWindow && !aiWindow.isDestroyed()) {
+        await openAiWindowExpanded();
+      }
+
+      // 3. Stress-test real user interaction: setIgnoreMouseEvents(false) + focus() + Win32 WM_NCACTIVATE
+      for (const [w, noAct] of [
+        [desktopWindow, false],
+        [capsuleWindow, true],
+        [dockWindow, true]
+      ]) {
+        if (w && !w.isDestroyed()) {
+          w.setIgnoreMouseEvents(false);
+        }
+        await applyOverlayWindowStyle(w, noAct, true);
+      }
+      if (desktopWindow && !desktopWindow.isDestroyed()) desktopWindow.focus();
+      await new Promise((r) => setTimeout(r, 120));
+      if (aiWindow && !aiWindow.isDestroyed()) aiWindow.focus();
+      await new Promise((r) => setTimeout(r, 120));
+
+      const deskStyle = await applyOverlayWindowStyle(desktopWindow, false, true);
+      const capStyle = await applyOverlayWindowStyle(capsuleWindow, true, true);
+      const dockStyle = await applyOverlayWindowStyle(dockWindow, true, true);
+      const aiStyle = await applyOverlayWindowStyle(aiWindow, false, true);
+
+      for (const w of [desktopWindow, capsuleWindow, dockWindow]) {
+        if (w && !w.isDestroyed()) {
+          w.setIgnoreMouseEvents(true, { forward: true });
+        }
+      }
+      await new Promise((r) => setTimeout(r, 260));
+
+      let realScreenCapture = null;
+      if (outDir) {
+        try {
+          const sources = await desktopCapturer.getSources({
+            types: ['screen'],
+            thumbnailSize: { width: 1920, height: 1080 }
+          });
+          if (sources && sources[0] && !sources[0].thumbnail.isEmpty()) {
+            const pngBuf = sources[0].thumbnail.toPNG();
+            fs.writeFileSync(path.join(outDir, 'v2-real-screen.png'), pngBuf);
+            realScreenCapture = { ok: true, method: 'wgc-desktopCapturer', bytes: pngBuf.length };
+          } else if (nativeBridge) {
+            realScreenCapture = await nativeBridge.call('capture_screen', {
+              path: path.join(outDir, 'v2-real-screen.png')
+            });
+          }
+        } catch (err) {
+          realScreenCapture = { ok: false, error: err.message };
+        }
+      }
+
+      // 4. Verify Live Cloud AI Natural-Language Spatial Director & Undo round-trip
+      const beforePreset = config.activeLayoutPreset;
+      const liveChatRes = await handleCloudAiChat(aiWindow.webContents, {
+        reqId: 'verify-ai-director',
+        messages: [{ role: 'user', content: 'תעשה פריסת זן מינימליסטית נקייה' }]
+      });
+      const zenApplied = config.activeLayoutPreset === 'minimal_zen' && config.widgets.telemetry.enabled === false;
+      const undoTest = await undoLastAiAction();
+      await new Promise((r) => setTimeout(r, 620));
 
       const report = {
         verifyOk: rendererErrors.length === 0,
         rendererErrors,
         scannedAppsCount: scannedApps.length,
         desktopItemsCount: desktopItems.length,
+        realScreenCapture,
+        aiDirectorTest: {
+          beforePreset,
+          liveChatOk: !!liveChatRes?.ok,
+          liveChatReply: liveChatRes?.text || '',
+          liveChatModel: liveChatRes?.modelLabel || '',
+          executedLabels: liveChatRes?.executedActions || [],
+          zenApplied,
+          undoRestored: undoTest.ok
+        },
         overlayStyles: {
+          desktop: deskStyle,
           capsule: capStyle,
           dock: dockStyle,
           ai: aiStyle
@@ -1428,12 +1921,7 @@ app.whenReady().then(async () => {
       };
 
       if (outDir) {
-        fs.mkdirSync(outDir, { recursive: true });
         try {
-          if (controlWindow && !controlWindow.isDestroyed()) {
-            const img = await controlWindow.webContents.capturePage();
-            fs.writeFileSync(path.join(outDir, 'v2-studio.png'), img.toPNG());
-          }
           if (desktopWindow && !desktopWindow.isDestroyed()) {
             const img2 = await desktopWindow.webContents.capturePage();
             fs.writeFileSync(path.join(outDir, 'v2-desktop.png'), img2.toPNG());
@@ -1459,7 +1947,7 @@ app.whenReady().then(async () => {
       isQuitting = true;
       if (nativeBridge) await nativeBridge.stop();
       app.quit();
-    }, 3200);
+    }, 3400);
   }
 });
 

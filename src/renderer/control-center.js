@@ -9,6 +9,7 @@
 
   // Inject bespoke crisp SVG icons everywhere (Zero emojis)
   document.getElementById('brandJewel').innerHTML = window.AuraUI.icon('orb', 17);
+  document.getElementById('topAiBtn').innerHTML = `${window.AuraUI.icon('sparkle', 14)} <span>Aura AI</span>`;
   document.getElementById('topCmdBtn').innerHTML = `${window.AuraUI.icon('search', 14)} <span>Alt+Space</span>`;
   document.getElementById('topResetBtn').innerHTML = `${window.AuraUI.icon('reset', 14)} <span>איפוס ל-Windows רגיל</span>`;
   document.getElementById('winMin').innerHTML = window.AuraUI.icon('minimize', 14);
@@ -16,6 +17,7 @@
   document.getElementById('winClose').innerHTML = window.AuraUI.icon('close', 14);
 
   document.getElementById('navWorlds').innerHTML = `${window.AuraUI.icon('worlds', 18)} <span>עולמות עיצוב</span>`;
+  document.getElementById('navAi').innerHTML = `${window.AuraUI.icon('sparkle', 18)} <span>Aura AI וסידור חכם</span>`;
   document.getElementById('navShell').innerHTML = `${window.AuraUI.icon('capsule', 18)} <span>קפסולה ודוק מרחבי</span>`;
   document.getElementById('navStacks').innerHTML = `${window.AuraUI.icon('stacks', 18)} <span>Stacks ואייקונים</span>`;
   document.getElementById('navObjects').innerHTML = `${window.AuraUI.icon('widgets', 18)} <span>אובייקטים חיים</span>`;
@@ -25,6 +27,10 @@
   document.getElementById('customPanelTitle').innerHTML = `${window.AuraUI.icon('orb', 17)} <span>כיול חומרי ותאורה אישי</span>`;
   document.getElementById('capsuleTitle').innerHTML = `${window.AuraUI.icon('capsule', 18)} <span>הקפסולה הדינמית בראש המסך (Aura Capsule)</span>`;
   document.getElementById('dockTitle').innerHTML = `${window.AuraUI.icon('dock', 18)} <span>הדוק המרחבי החי (Spatial Dock)</span>`;
+  document.getElementById('studioAiConsoleTitle').innerHTML = `${window.AuraUI.icon('sparkle', 18)} <span>פקודת עיצוב וסידור חופשית ל-AI</span>`;
+  document.getElementById('studioLayoutsTitle').innerHTML = `${window.AuraUI.icon('layout', 18)} <span>תבניות אדריכלות מרחביות בלחיצה אחת</span>`;
+  document.getElementById('studioOpenAiFloatBtn').innerHTML = `${window.AuraUI.icon('sparkle', 15)} <span>פתח חלון AI צף (Alt+A)</span>`;
+  document.getElementById('studioAiUndoBtn').innerHTML = `${window.AuraUI.icon('undo', 14)} <span>בטל שינוי אחרון</span>`;
 
   function notify(msg) {
     const el = document.getElementById('toastPill');
@@ -53,6 +59,20 @@
     b.addEventListener('click', () => window.aura.windowControl(b.dataset.win));
   });
   document.getElementById('quitFullBtn').onclick = () => window.aura.windowControl('quit-app');
+  document.getElementById('topAiBtn').onclick = () => {
+    window.AuraUI.sfx.tap();
+    window.aura.openAiWindow();
+  };
+  document.getElementById('studioOpenAiFloatBtn').onclick = () => {
+    window.AuraUI.sfx.tap();
+    window.aura.openAiWindow();
+    notify('חלון Aura AI הצף נפתח על שולחן העבודה');
+  };
+  document.getElementById('studioAiUndoBtn').onclick = async () => {
+    window.AuraUI.sfx.tap();
+    const r = await window.aura.undoAiAction();
+    if (r && r.ok) notify('הסידור הקודם שוחזר בהצלחה');
+  };
   document.getElementById('topCmdBtn').onclick = () => window.aura.toggleLauncher();
   document.getElementById('launchPaletteBtn').onclick = () => window.aura.toggleLauncher();
   document.getElementById('topResetBtn').onclick = async () => {
@@ -334,24 +354,155 @@
     notify(`מזג האוויר עודכן ל${city}`);
   };
 
-  document.getElementById('arrangeObjectsBtn').onclick = () => {
-    window.AuraUI.sfx.tap();
-    window.aura.updateConfig({
-      widgets: {
-        clock: { x: 0.66, y: 0.10 },
-        telemetry: { x: 0.66, y: 0.36 },
-        media: { x: 0.66, y: 0.61 },
-        focus: { x: 0.36, y: 0.11 }
-      },
-      desktop: {
-        portals: [
-          { id: 'stack-main', title: 'מרחב עבודה ומשחקים', category: 'apps', x: 0.035, y: 0.11, collapsed: false },
-          { id: 'stack-files', title: 'תיקיות ומסמכים', category: 'folders', x: 0.035, y: 0.52, collapsed: false }
-        ]
-      }
-    });
-    notify('כל האובייקטים וה-Stacks סודרו מחדש על המסך');
+  document.getElementById('arrangeObjectsBtn').onclick = async () => {
+    window.AuraUI.sfx.world();
+    await window.aura.applyLayoutPreset('studio_symmetric');
+    notify('כל האובייקטים וה-Stacks סודרו בסימטריה אדריכלית');
   };
+
+  // ==================== Aura AI Spatial Director Studio Controls ====================
+  const SCHEMATIC_BLOCKS = {
+    studio_symmetric: [
+      { l: '6%', t: '14%', w: '20%', h: '34%', accent: false },
+      { l: '6%', t: '54%', w: '15%', h: '10%', accent: false },
+      { l: '74%', t: '14%', w: '20%', h: '20%', accent: true },
+      { l: '74%', t: '38%', w: '20%', h: '20%', accent: false },
+      { l: '74%', t: '62%', w: '20%', h: '22%', accent: true }
+    ],
+    minimal_zen: [
+      { l: '6%', t: '15%', w: '15%', h: '10%', accent: false },
+      { l: '6%', t: '30%', w: '15%', h: '10%', accent: false },
+      { l: '74%', t: '15%', w: '20%', h: '22%', accent: true },
+      { l: '74%', t: '60%', w: '20%', h: '24%', accent: true }
+    ],
+    right_monolith: [
+      { l: '55%', t: '15%', w: '15%', h: '10%', accent: false },
+      { l: '55%', t: '30%', w: '15%', h: '10%', accent: false },
+      { l: '74%', t: '14%', w: '20%', h: '20%', accent: true },
+      { l: '74%', t: '38%', w: '20%', h: '20%', accent: false },
+      { l: '74%', t: '62%', w: '20%', h: '22%', accent: true }
+    ],
+    focus_creator: [
+      { l: '6%', t: '14%', w: '20%', h: '36%', accent: false },
+      { l: '6%', t: '55%', w: '15%', h: '10%', accent: false },
+      { l: '74%', t: '14%', w: '20%', h: '20%', accent: true },
+      { l: '74%', t: '38%', w: '20%', h: '21%', accent: true },
+      { l: '74%', t: '63%', w: '20%', h: '21%', accent: false }
+    ],
+    cyber_cockpit: [
+      { l: '6%', t: '14%', w: '20%', h: '34%', accent: true },
+      { l: '6%', t: '52%', w: '20%', h: '32%', accent: false },
+      { l: '74%', t: '14%', w: '20%', h: '20%', accent: true },
+      { l: '74%', t: '38%', w: '20%', h: '20%', accent: true },
+      { l: '74%', t: '62%', w: '20%', h: '22%', accent: true }
+    ],
+    top_horizon: [
+      { l: '6%', t: '15%', w: '15%', h: '11%', accent: false },
+      { l: '6%', t: '30%', w: '15%', h: '11%', accent: false },
+      { l: '51%', t: '15%', w: '20%', h: '21%', accent: false },
+      { l: '74%', t: '15%', w: '20%', h: '21%', accent: true },
+      { l: '74%', t: '40%', w: '20%', h: '22%', accent: true }
+    ]
+  };
+
+  function renderAiLayouts() {
+    if (!state) return;
+    const grid = document.getElementById('aiLayoutsGrid');
+    if (!grid) return;
+    grid.innerHTML = '';
+
+    const presets = state.layoutPresets || [];
+    const activeId = state.config?.activeLayoutPreset || 'studio_symmetric';
+
+    presets.forEach((p) => {
+      const card = document.createElement('div');
+      card.className = 'layout-card aura-surface' + (activeId === p.id ? ' selected' : '');
+      const blocks = (SCHEMATIC_BLOCKS[p.id] || SCHEMATIC_BLOCKS.studio_symmetric)
+        .map(
+          (b) =>
+            `<span class="schem-block${b.accent ? ' accent' : ''}" style="left:${b.l};top:${b.t};width:${b.w};height:${b.h};"></span>`
+        )
+        .join('');
+
+      card.innerHTML = `
+        <div class="layout-schematic">
+          <span class="schem-block accent" style="left:41%;top:4%;width:18%;height:6%;border-radius:99px;"></span>
+          ${blocks}
+          <span class="schem-block" style="left:33%;bottom:5%;width:34%;height:7%;border-radius:99px;"></span>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <span class="layout-card-title">${escapeHtml(p.name)}</span>
+          <span class="tag-chip" style="font-size:9.5px;padding:2px 8px;">${escapeHtml(p.tag)}</span>
+        </div>
+        <div class="layout-card-desc">${escapeHtml(p.desc)}</div>
+      `;
+
+      card.addEventListener('click', async () => {
+        window.AuraUI.sfx.world();
+        await window.aura.applyLayoutPreset(p.id);
+        notify(`הופעלה פריסת AI: "${p.name}"`);
+      });
+
+      grid.appendChild(card);
+    });
+  }
+
+  let studioAiBusy = false;
+  const studioAiInput = document.getElementById('studioAiInput');
+  const studioAiRunBtn = document.getElementById('studioAiRunBtn');
+  const studioAiResultCard = document.getElementById('studioAiResultCard');
+  const studioAiReplyText = document.getElementById('studioAiReplyText');
+  const studioAiExecBadges = document.getElementById('studioAiExecBadges');
+
+  async function runStudioAiPrompt(rawPrompt) {
+    const prompt = (rawPrompt ?? studioAiInput.value).trim();
+    if (!prompt || studioAiBusy) return;
+    studioAiBusy = true;
+    window.AuraUI.sfx.tap();
+    studioAiInput.value = '';
+    studioAiRunBtn.textContent = 'מבצע...';
+    studioAiResultCard.classList.add('visible');
+    studioAiReplyText.textContent = 'Aura AI מנתח ומסדר את שולחן העבודה שלך...';
+    studioAiExecBadges.innerHTML = '';
+
+    const reqId = 'studio-ai-' + Date.now();
+    const res = await window.aura.sendAiChat({
+      reqId,
+      messages: [{ role: 'user', content: prompt }]
+    });
+
+    studioAiBusy = false;
+    studioAiRunBtn.textContent = 'בצע ב-AI';
+
+    if (res && res.ok) {
+      window.AuraUI.sfx.world();
+      studioAiReplyText.textContent = res.text || 'שולחן העבודה עודכן בהצלחה.';
+      studioAiExecBadges.innerHTML = '';
+      (res.executedActions || []).forEach((lbl) => {
+        const b = document.createElement('span');
+        b.className = 'ai-exec-badge';
+        b.innerHTML = `${window.AuraUI.icon('check', 12)} <span></span>`;
+        b.querySelector('span').textContent = lbl;
+        studioAiExecBadges.appendChild(b);
+      });
+      if ((res.executedActions || []).length > 0) {
+        notify('Aura AI סידר ועדכן את המסך בזמן אמת');
+      }
+    } else {
+      studioAiReplyText.textContent = res?.error || 'לא ניתן היה להשלים את הבקשה כרגע.';
+    }
+  }
+
+  studioAiRunBtn.addEventListener('click', () => runStudioAiPrompt());
+  studioAiInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      runStudioAiPrompt();
+    }
+  });
+  document.querySelectorAll('#studioAiQuickChips .pill-tab').forEach((chip) => {
+    chip.addEventListener('click', () => runStudioAiPrompt(chip.dataset.aiprompt));
+  });
 
   // ==================== 5. Living Shaders ====================
   document.getElementById('liveShaderToggle').onchange = (e) => {
@@ -392,8 +543,12 @@
     state = st;
     window.AuraUI.applyThemeVars(st.effectiveTheme, st.config);
     renderWorlds();
+    renderAiLayouts();
     renderDockPins();
     renderIconGallery();
+
+    const undoEl = document.getElementById('studioAiUndoBtn');
+    if (undoEl) undoEl.style.display = st.canUndoAi ? 'inline-flex' : 'none';
 
     const cfg = st.config;
     const eff = st.effectiveTheme;
@@ -452,7 +607,15 @@
   }
 
   window.aura.onNavigateTab((tab) => {
-    const map = { themes: 'worlds', worlds: 'worlds', dock: 'shell', icons: 'stacks', widgets: 'objects', wallpapers: 'shaders' };
+    const map = {
+      themes: 'worlds',
+      worlds: 'worlds',
+      ai: 'ai',
+      dock: 'shell',
+      icons: 'stacks',
+      widgets: 'objects',
+      wallpapers: 'shaders'
+    };
     navigate(map[tab] || tab);
   });
   window.aura.onAudioPulse((p) => {

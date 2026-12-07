@@ -33,7 +33,12 @@
       position: absolute;
       pointer-events: auto;
       cursor: grab;
-      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+      transition:
+        left 0.52s cubic-bezier(0.22, 1, 0.36, 1),
+        top 0.52s cubic-bezier(0.22, 1, 0.36, 1),
+        width 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 0.2s ease;
     }
     .spatial-object:active {
       cursor: grabbing;
@@ -212,7 +217,7 @@
 
     /* ==================== 3. Sonic Audio-Reactive Deck & Per-App Mixer ==================== */
     .sonic-obj {
-      width: 356px;
+      width: 344px;
       padding: 15px 18px 18px;
     }
 
@@ -545,7 +550,7 @@
 
     /* ==================== 4. Focus & Editorial Note Capsule ==================== */
     .focus-obj {
-      width: 300px;
+      width: 332px;
       padding: 16px 20px 20px;
     }
 
@@ -596,12 +601,12 @@
 
     /* ==================== 5. Magnetic App Stacks (Portals) ==================== */
     .stack-card {
-      width: 308px;
-      padding: 14px 16px 16px;
-      transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1), padding 0.25s ease;
+      width: 332px;
+      padding: 14px 15px 16px;
+      overflow: hidden;
     }
     .stack-card.collapsed {
-      width: 224px;
+      width: 262px;
       padding: 10px 16px;
       border-radius: 999px;
     }
@@ -678,20 +683,23 @@
 
     .stack-grid {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 8px;
-      max-height: 232px;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      max-height: 204px;
       overflow-y: auto;
+      overflow-x: hidden;
       padding-top: 2px;
     }
 
     .stack-app {
+      min-width: 0;
+      overflow: hidden;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 6px;
-      padding: 8px 4px;
-      border-radius: 16px;
+      gap: 5px;
+      padding: 7px 3px;
+      border-radius: 15px;
       cursor: pointer;
       transition: background 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
       text-align: center;
@@ -733,14 +741,15 @@
       font-size: 10.5px;
       font-weight: 500;
       line-height: 1.22;
-      max-width: 64px;
+      width: 100%;
+      max-width: 100%;
       display: -webkit-box;
       -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
       overflow: hidden;
       text-overflow: ellipsis;
-      word-break: normal;
-      overflow-wrap: break-word;
+      word-break: break-word;
+      overflow-wrap: anywhere;
     }
   </style>
 </head>
@@ -823,14 +832,14 @@
           <button class="sonic-btn play-center" data-sys="media_play_pause" id="sPlay" title="נגן / השהה"></button>
           <button class="sonic-btn" data-sys="media_next" id="sNext" title="הבא"></button>
         </div>
-        <button class="mixer-toggle-pill open" id="toggleMixerBtn" title="שליטה בשמע לכל אפליקציה בנפרד">
+        <button class="mixer-toggle-pill" id="toggleMixerBtn" title="שליטה בשמע לכל אפליקציה בנפרד">
           <span id="mixerIcoSlot"></span>
           <span id="mixerBtnLabel">אפליקציות</span>
         </button>
       </div>
 
       <!-- Per-App Audio Mixer List -->
-      <div id="appMixerPanel" class="app-mixer-panel open"></div>
+      <div id="appMixerPanel" class="app-mixer-panel"></div>
 
       <div class="synth-modes" id="synthModes">
         <button class="synth-chip active" data-sound="off">SYNTH OFF</button>
@@ -1177,7 +1186,7 @@
 
     let isDraggingMasterVol = false;
     let activeAppSliderKey = null;
-    let mixerOpen = true;
+    let mixerOpen = false;
     let cachedSessions = [];
 
     function syncMasterVolumeUi(vol, muted) {
@@ -1543,6 +1552,7 @@
         });
 
         container.appendChild(card);
+        requestAnimationFrame(() => clampWidgetInViewport(card));
       });
     }
 

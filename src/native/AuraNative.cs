@@ -160,6 +160,12 @@ namespace AuraDesktop
         private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
 
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        private static extern bool SetWindowText(IntPtr hWnd, string lpString);
+
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        private static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
         private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
 
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
@@ -230,9 +236,15 @@ namespace AuraDesktop
         private const int SW_RESTORE = 9;
         private const int GWL_STYLE = -16;
         private const int GWL_EXSTYLE = -20;
+        private const int WS_POPUP = unchecked((int)0x80000000);
         private const int WS_CAPTION = 0x00C00000;
+        private const int WS_BORDER = 0x00800000;
+        private const int WS_DLGFRAME = 0x00400000;
         private const int WS_THICKFRAME = 0x00040000;
         private const int WS_SYSMENU = 0x00080000;
+        private const int WS_MINIMIZEBOX = 0x00020000;
+        private const int WS_MAXIMIZEBOX = 0x00010000;
+        private const int WS_STRIP_MASK = WS_CAPTION | WS_BORDER | WS_DLGFRAME | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
         private const int WS_EX_LAYERED = 0x00080000;
         private const int WS_EX_TOOLWINDOW = 0x00000080;
         private const int WS_EX_APPWINDOW = 0x00040000;
@@ -334,6 +346,7 @@ namespace AuraDesktop
         private static volatile byte _taskbarAlpha = 255;
         private static volatile bool _running = true;
         private static List<IntPtr> _desktopPinnedWindows = new List<IntPtr>();
+        private static Dictionary<IntPtr, bool> _overlayGuardedWindows = new Dictionary<IntPtr, bool>();
         private static int _selfPid = Process.GetCurrentProcess().Id;
 
         [STAThread]
@@ -428,6 +441,23 @@ namespace AuraDesktop
                 {
                     if (_taskbarMode != "default") ApplyTaskbarTick();
 
+                    if (tick % 4 == 0 && _overlayGuardedWindows.Count > 0)
+                    {
+                        lock (_overlayGuardedWindows)
+                        {
+                            foreach (KeyValuePair<IntPtr, bool> kv in _overlayGuardedWindows)
+                            {
+                                IntPtr oh = kv.Key;
+                                if (oh == IntPtr.Zero) continue;
+                                int st = GetWindowLong(oh, GWL_STYLE);
+                                if ((st & WS_POPUP) == 0 || (st & WS_STRIP_MASK) != 0)
+                                {
+                                    EnforcePopupFrameless(oh, kv.Value);
+                                }
+                            }
+                        }
+                    }
+
                     if (tick % 6 == 0 && _desktopPinnedWindows.Count > 0)
                     {
                         lock (_desktopPinnedWindows)
@@ -516,6 +546,9 @@ namespace AuraDesktop
                         break;
                     case "set_app_audio":
                         result = SetAppAudioCmd(req);
+                        break;
+                    case "capture_screen":
+                        result = CaptureScreenDiagnostic(req);
                         break;
                     default:
                         SendResponse(id, false, null, "Unknown command: " + cmd);
@@ -993,6 +1026,27 @@ namespace AuraDesktop
             if (lv != IntPtr.Zero) ShowWindow(lv, visible ? SW_SHOW : SW_HIDE);
         }
 
+        private static void EnforcePopupFrameless(IntPtr hwnd, bool noActivate)
+        {
+            if (hwnd == IntPtr.Zero) return;
+            try { SetWindowText(hwnd, ""); } catch { }
+            int style = GetWindowLong(hwnd, GWL_STYLE);
+            int newStyle = (style | WS_POPUP) & ~WS_STRIP_MASK;
+            if (newStyle != style)
+            {
+                SetWindowLong(hwnd, GWL_STYLE, newStyle);
+            }
+            int ex = GetWindowLong(hwnd, GWL_EXSTYLE);
+            int newEx = (ex | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW;
+            if (noActivate) newEx |= WS_EX_NOACTIVATE;
+            else newEx &= ~WS_EX_NOACTIVATE;
+            if (newEx != ex)
+            {
+                SetWindowLong(hwnd, GWL_EXSTYLE, newEx);
+            }
+            SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        }
+
         private static Dictionary<string, object> PinWindowToDesktop(Dictionary<string, object> req)
         {
             long hwndLong = 0;
@@ -1002,11 +1056,11 @@ namespace AuraDesktop
             if (hwndLong != 0)
             {
                 IntPtr hwnd = new IntPtr(hwndLong);
-                int style = GetWindowLong(hwnd, GWL_STYLE);
-                SetWindowLong(hwnd, GWL_STYLE, style & ~(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU));
-                int ex = GetWindowLong(hwnd, GWL_EXSTYLE);
-                SetWindowLong(hwnd, GWL_EXSTYLE, (ex | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW);
-                SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+                EnforcePopupFrameless(hwnd, false);
+                lock (_overlayGuardedWindows)
+                {
+                    _overlayGuardedWindows[hwnd] = false;
+                }
                 lock (_desktopPinnedWindows)
                 {
                     if (pin)
@@ -1031,26 +1085,53 @@ namespace AuraDesktop
                 return new Dictionary<string, object> { { "ok", false } };
 
             IntPtr hwnd = new IntPtr(hwndLong);
-            int style = GetWindowLong(hwnd, GWL_STYLE);
-            int newStyle = style & ~(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU);
-            SetWindowLong(hwnd, GWL_STYLE, newStyle);
+            EnforcePopupFrameless(hwnd, noActivate);
+            lock (_overlayGuardedWindows)
+            {
+                _overlayGuardedWindows[hwnd] = noActivate;
+            }
 
-            int ex = GetWindowLong(hwnd, GWL_EXSTYLE);
-            int newEx = (ex | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW;
-            if (noActivate) newEx |= WS_EX_NOACTIVATE;
-            else newEx &= ~WS_EX_NOACTIVATE;
-            SetWindowLong(hwnd, GWL_EXSTYLE, newEx);
-
-            SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            if (GetBool(req, "stressNcActivate", false))
+            {
+                // Simulate Win32 focus/unfocus WM_NCACTIVATE (0x0086) to prove DefWindowProc draws zero titlebar!
+                SendMessage(hwnd, 0x0086, new IntPtr(1), IntPtr.Zero);
+                SendMessage(hwnd, 0x0086, IntPtr.Zero, IntPtr.Zero);
+            }
 
             int verifyStyle = GetWindowLong(hwnd, GWL_STYLE);
             return new Dictionary<string, object>
             {
                 { "ok", true },
                 { "hasCaption", (verifyStyle & WS_CAPTION) != 0 },
+                { "isPopup", (verifyStyle & WS_POPUP) != 0 },
                 { "styleHex", verifyStyle.ToString("X8") },
                 { "exStyleHex", GetWindowLong(hwnd, GWL_EXSTYLE).ToString("X8") }
             };
+        }
+
+        private static Dictionary<string, object> CaptureScreenDiagnostic(Dictionary<string, object> req)
+        {
+            string outPath = GetString(req, "path", "");
+            if (string.IsNullOrEmpty(outPath))
+                return new Dictionary<string, object> { { "ok", false } };
+            try
+            {
+                Rectangle bounds = Screen.PrimaryScreen.Bounds;
+                using (Bitmap bmp = new Bitmap(bounds.Width, bounds.Height))
+                {
+                    using (Graphics g = Graphics.FromImage(bmp))
+                    {
+                        g.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
+                    }
+                    Directory.CreateDirectory(Path.GetDirectoryName(outPath));
+                    bmp.Save(outPath, ImageFormat.Png);
+                }
+                return new Dictionary<string, object> { { "ok", true }, { "path", outPath } };
+            }
+            catch (Exception ex)
+            {
+                return new Dictionary<string, object> { { "ok", false }, { "error", ex.Message } };
+            }
         }
 
         // ==================== CoreAudio Master Volume & Per-App Mixer ====================
@@ -1306,8 +1387,11 @@ namespace AuraDesktop
                                     if (!string.IsNullOrEmpty(pName))
                                     {
                                         appKey = pName.ToLowerInvariant();
-                                        displayName = (electronPid > 0 && pid == (uint)electronPid) ? "Aura Ambient" : PrettifyProcessName(pName);
                                         try { exePath = proc.MainModule.FileName; } catch { }
+                                        // Hide Aura OS internal Electron audio subprocess unless ambient synth is actively loud
+                                        if (appKey == "electron" && (string.IsNullOrEmpty(exePath) || exePath.IndexOf("aura-desktop", StringComparison.OrdinalIgnoreCase) >= 0))
+                                            continue;
+                                        displayName = (electronPid > 0 && pid == (uint)electronPid) ? "Aura Ambient" : PrettifyProcessName(pName);
                                     }
                                     else continue;
                                 }

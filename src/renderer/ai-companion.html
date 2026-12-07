@@ -20,6 +20,86 @@
       flex-direction: column;
     }
 
+    /* ==================== Compact Desktop Pill Mode ==================== */
+    .ai-pill-bar {
+      display: none;
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
+      padding: 0 10px 0 12px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+    }
+
+    body.pill-mode .ai-pill-bar {
+      display: flex;
+    }
+    body.pill-mode .ai-shell {
+      display: none;
+    }
+
+    .pill-brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .pill-orb {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent2) 65%, var(--accent)));
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 14px -2px color-mix(in srgb, var(--accent) 65%, transparent);
+      flex-shrink: 0;
+    }
+
+    .pill-texts {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .pill-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      line-height: 1.15;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .pill-sub {
+      font-size: 10px;
+      color: var(--accent);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .pill-expand-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.1);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 0.16s ease;
+    }
+    .ai-pill-bar:hover .pill-expand-btn {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 20%, transparent);
+    }
+
+    /* ==================== Expanded AI Director Shell ==================== */
     .ai-shell {
       flex: 1;
       display: flex;
@@ -28,14 +108,13 @@
       border-radius: var(--radius, 24px);
     }
 
-    /* Draggable Top Header */
     .ai-header {
       -webkit-app-region: drag;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 13px 15px 11px;
+      padding: 12px 14px 10px;
       border-bottom: 1px solid var(--border);
       flex-shrink: 0;
     }
@@ -48,8 +127,8 @@
     }
 
     .ai-pulse-orb {
-      width: 26px;
-      height: 26px;
+      width: 27px;
+      height: 27px;
       border-radius: 9px;
       background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent2) 65%, var(--accent)));
       color: #ffffff;
@@ -75,7 +154,7 @@
 
     .ai-provider-tag {
       font-family: var(--font-mono);
-      font-size: 9.5px;
+      font-size: 9px;
       color: var(--accent);
       letter-spacing: 0.05em;
       white-space: nowrap;
@@ -89,14 +168,14 @@
       -webkit-app-region: no-drag;
       display: flex;
       align-items: center;
-      gap: 5px;
+      gap: 4px;
       direction: ltr;
     }
 
     .ai-icon-btn {
-      width: 28px;
-      height: 28px;
-      border-radius: 9px;
+      width: 27px;
+      height: 27px;
+      border-radius: 8px;
       border: 1px solid transparent;
       background: rgba(148, 163, 184, 0.08);
       color: var(--text-muted);
@@ -117,12 +196,100 @@
       background: color-mix(in srgb, var(--accent) 14%, transparent);
     }
 
+    /* ==================== 1-Click Spatial Layout Director Bar ==================== */
+    .ai-director-bar {
+      padding: 9px 12px 10px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(0, 0, 0, 0.14);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+    body.light-mode .ai-director-bar {
+      background: rgba(28, 25, 23, 0.035);
+    }
+
+    .director-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .director-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+    .director-label svg {
+      color: var(--accent);
+    }
+
+    .undo-mini-btn {
+      display: none;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.1);
+      color: var(--text);
+      font-family: var(--font-hebrew);
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .undo-mini-btn.visible {
+      display: inline-flex;
+    }
+    .undo-mini-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .director-presets {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 5px;
+    }
+
+    .preset-chip {
+      padding: 6px 4px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.06);
+      color: var(--text);
+      font-family: var(--font-hebrew);
+      font-size: 10.5px;
+      font-weight: 600;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .preset-chip:hover {
+      border-color: var(--border-hi);
+      background: rgba(148, 163, 184, 0.14);
+    }
+    .preset-chip.active {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 20%, transparent);
+      color: var(--text);
+    }
+
     /* Collapsible Cloud Provider Settings Drawer */
     .ai-settings-drawer {
       display: none;
       flex-direction: column;
       gap: 9px;
-      padding: 12px 15px;
+      padding: 11px 14px;
       background: rgba(0, 0, 0, 0.22);
       border-bottom: 1px solid var(--border);
       flex-shrink: 0;
@@ -231,7 +398,7 @@
     .ai-feed {
       flex: 1;
       overflow-y: auto;
-      padding: 14px 14px 10px;
+      padding: 12px 13px 10px;
       display: flex;
       flex-direction: column;
       gap: 10px;
@@ -243,14 +410,14 @@
       flex-direction: column;
       align-items: center;
       text-align: center;
-      gap: 10px;
-      padding: 10px 8px;
+      gap: 8px;
+      padding: 6px 6px;
     }
 
     .empty-badge {
-      width: 44px;
-      height: 44px;
-      border-radius: 15px;
+      width: 40px;
+      height: 40px;
+      border-radius: 14px;
       background: color-mix(in srgb, var(--accent) 16%, transparent);
       border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
       color: var(--accent);
@@ -260,33 +427,34 @@
     }
 
     .empty-title {
-      font-size: 15px;
+      font-size: 14.5px;
       font-weight: 700;
       color: var(--text);
     }
     .empty-sub {
-      font-size: 12px;
+      font-size: 11.8px;
       color: var(--text-muted);
       line-height: 1.45;
-      max-width: 280px;
+      max-width: 300px;
     }
 
     .quick-prompts {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 7px;
+      gap: 6px;
       width: 100%;
-      margin-top: 6px;
+      margin-top: 4px;
     }
     .prompt-chip {
-      padding: 8px 10px;
-      border-radius: 12px;
+      padding: 8px 9px;
+      border-radius: 11px;
       border: 1px solid var(--border);
       background: rgba(148, 163, 184, 0.06);
       color: var(--text);
       font-family: var(--font-hebrew);
-      font-size: 11.5px;
+      font-size: 11px;
       font-weight: 500;
+      line-height: 1.3;
       text-align: right;
       cursor: pointer;
       transition: all 0.16s ease;
@@ -301,7 +469,7 @@
     .msg-row {
       display: flex;
       flex-direction: column;
-      max-width: 89%;
+      max-width: 90%;
       animation: msgFade 0.18s ease-out;
     }
     @keyframes msgFade {
@@ -319,8 +487,8 @@
     .msg-bubble {
       padding: 9px 13px;
       border-radius: 16px;
-      font-size: 12.8px;
-      line-height: 1.52;
+      font-size: 12.6px;
+      line-height: 1.5;
       white-space: pre-wrap;
       word-break: break-word;
       user-select: text;
@@ -349,6 +517,28 @@
     }
     body.light-mode .msg-row.error .msg-bubble {
       color: #b91c1c;
+    }
+
+    .action-badge-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 6px;
+    }
+    .action-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--accent) 16%, transparent);
+      border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+      color: var(--text);
+      font-size: 10.5px;
+      font-weight: 600;
+    }
+    .action-badge svg {
+      color: var(--accent);
     }
 
     .msg-tools {
@@ -404,26 +594,26 @@
 
     /* Composer Input Bar */
     .ai-composer {
-      padding: 10px 12px 12px;
+      padding: 9px 11px 11px;
       border-top: 1px solid var(--border);
       display: flex;
       align-items: flex-end;
-      gap: 8px;
+      gap: 7px;
       flex-shrink: 0;
     }
 
     .ai-input {
       flex: 1;
-      max-height: 92px;
+      max-height: 86px;
       min-height: 38px;
       resize: none;
       padding: 9px 12px;
-      border-radius: 14px;
+      border-radius: 13px;
       border: 1px solid var(--border);
       background: rgba(0, 0, 0, 0.18);
       color: var(--text);
       font-family: var(--font-hebrew);
-      font-size: 13px;
+      font-size: 12.8px;
       line-height: 1.4;
       outline: none;
       user-select: text;
@@ -440,7 +630,7 @@
     .ai-send-btn {
       width: 38px;
       height: 38px;
-      border-radius: 13px;
+      border-radius: 12px;
       border: none;
       background: var(--accent);
       color: #ffffff;
@@ -462,22 +652,50 @@
 </head>
 <body>
   <div class="ai-stage">
+    <!-- Compact Desktop Pill Mode (Always visible when minimized) -->
+    <div id="aiPillBar" class="ai-pill-bar aura-surface" title="לחץ לפתיחת Aura AI וסידור המסך">
+      <div class="pill-brand">
+        <div id="pillOrb" class="pill-orb"></div>
+        <div class="pill-texts">
+          <span class="pill-title">Aura AI</span>
+          <span class="pill-sub">סידור מסך ועוזר חכם</span>
+        </div>
+      </div>
+      <button id="pillExpandBtn" class="pill-expand-btn" title="הרחב חלון AI"></button>
+    </div>
+
+    <!-- Expanded AI Spatial Director -->
     <div class="ai-shell aura-surface">
       <!-- Header -->
       <div class="ai-header">
         <div class="ai-brand">
           <div id="brandOrb" class="ai-pulse-orb"></div>
           <div class="ai-title-stack">
-            <span class="ai-title">Aura Cloud AI</span>
+            <span class="ai-title">Aura AI • במאי מרחבי</span>
             <span id="providerBadge" class="ai-provider-tag">FREE CLOUD • READY</span>
           </div>
         </div>
 
         <div class="ai-head-actions">
-          <button id="aiCloseBtn" class="ai-icon-btn" title="הסתר חלון (Alt+A)"></button>
+          <button id="aiHideBtn" class="ai-icon-btn" title="הסתר לדוק (Alt+A)"></button>
+          <button id="aiPillModeBtn" class="ai-icon-btn" title="מזער לקפסולה צפה על המסך"></button>
           <button id="aiClearBtn" class="ai-icon-btn" title="נקה שיחה"></button>
           <button id="aiSettingsBtn" class="ai-icon-btn" title="ספק ענן חינמי"></button>
           <button id="aiPinBtn" class="ai-icon-btn active" title="נעוץ מעל חלונות"></button>
+        </div>
+      </div>
+
+      <!-- 1-Click Smart Layout Director Bar -->
+      <div class="ai-director-bar">
+        <div class="director-top">
+          <span class="director-label" id="directorLabel"></span>
+          <button id="aiUndoBtn" class="undo-mini-btn"></button>
+        </div>
+        <div class="director-presets" id="directorPresets">
+          <button class="preset-chip" data-preset="studio_symmetric" title="יישור אדריכלי סימטרי בימין ובשמאל">סימטרי נקי</button>
+          <button class="preset-chip" data-preset="minimal_zen" title="שעון ושמע בלבד עם 82% מסך נקי">זן מינימלי</button>
+          <button class="preset-chip" data-preset="right_monolith" title="הכל מרוכז ומיושר בימין המסך">מונוליט ימני</button>
+          <button class="preset-chip" data-preset="cyber_cockpit" title="ניטור מערכת, שמע וכל ה-Stacks">קוקפיט מלא</button>
         </div>
       </div>
 
@@ -508,7 +726,7 @@
 
       <!-- Input Bar -->
       <div class="ai-composer">
-        <textarea id="chatInput" class="ai-input" rows="1" placeholder="שאל כל דבר... (Enter לשליחה)"></textarea>
+        <textarea id="chatInput" class="ai-input" rows="1" placeholder="בקש לסדר את המסך או שאל כל דבר..."></textarea>
         <button id="sendBtn" class="ai-send-btn" title="שלח"></button>
       </div>
     </div>
@@ -519,12 +737,17 @@
     window.AuraUI.initSpecularTracking();
 
     // Inject crisp custom SVGs (Zero emojis)
+    document.getElementById('pillOrb').innerHTML = window.AuraUI.icon('sparkle', 14);
+    document.getElementById('pillExpandBtn').innerHTML = window.AuraUI.icon('expand', 13);
     document.getElementById('brandOrb').innerHTML = window.AuraUI.icon('sparkle', 15);
-    document.getElementById('aiPinBtn').innerHTML = window.AuraUI.icon('pin', 14);
-    document.getElementById('aiSettingsBtn').innerHTML = window.AuraUI.icon('settings', 14);
-    document.getElementById('aiClearBtn').innerHTML = window.AuraUI.icon('trash', 14);
-    document.getElementById('aiCloseBtn').innerHTML = window.AuraUI.icon('minimize', 14);
+    document.getElementById('aiPinBtn').innerHTML = window.AuraUI.icon('pin', 13);
+    document.getElementById('aiSettingsBtn').innerHTML = window.AuraUI.icon('settings', 13);
+    document.getElementById('aiClearBtn').innerHTML = window.AuraUI.icon('trash', 13);
+    document.getElementById('aiPillModeBtn').innerHTML = window.AuraUI.icon('minimize', 13);
+    document.getElementById('aiHideBtn').innerHTML = window.AuraUI.icon('close', 13);
     document.getElementById('sendBtn').innerHTML = window.AuraUI.icon('send', 15);
+    document.getElementById('directorLabel').innerHTML = `${window.AuraUI.icon('layout', 13)} <span>שליטה וסידור מסך ב-AI</span>`;
+    document.getElementById('aiUndoBtn').innerHTML = `${window.AuraUI.icon('undo', 12)} <span>בטל</span>`;
 
     const chatFeed = document.getElementById('chatFeed');
     const chatInput = document.getElementById('chatInput');
@@ -537,6 +760,7 @@
     const getFreeKeyBtn = document.getElementById('getFreeKeyBtn');
     const aiPinBtn = document.getElementById('aiPinBtn');
     const aiSettingsBtn = document.getElementById('aiSettingsBtn');
+    const aiUndoBtn = document.getElementById('aiUndoBtn');
 
     let aiSettings = {
       provider: 'pollinations',
@@ -546,6 +770,8 @@
       hasOpenrouterKey: false
     };
 
+    let activePresetId = 'studio_symmetric';
+    let canUndo = false;
     let messages = [];
     let activeReqId = null;
     let streamingBubbleEl = null;
@@ -557,12 +783,54 @@
       openrouter: { badge: 'OPENROUTER • FREE MODELS', url: 'https://openrouter.ai/keys' }
     };
 
-    function escapeHtml(s) {
-      return String(s || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
+    function applyWindowMode(mode) {
+      document.body.classList.toggle('pill-mode', mode === 'pill');
     }
+
+    document.getElementById('aiPillBar').addEventListener('click', () => {
+      window.AuraUI.sfx.tap();
+      window.aura.setAiWindowMode('expanded');
+    });
+
+    document.getElementById('aiPillModeBtn').addEventListener('click', () => {
+      window.AuraUI.sfx.tap();
+      window.aura.setAiWindowMode('pill');
+    });
+
+    document.getElementById('aiHideBtn').addEventListener('click', () => {
+      window.AuraUI.sfx.tap();
+      window.aura.hideAiWindow();
+    });
+
+    function syncDirectorUi() {
+      document.querySelectorAll('#directorPresets .preset-chip').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.preset === activePresetId);
+      });
+      aiUndoBtn.classList.toggle('visible', !!canUndo);
+    }
+
+    document.querySelectorAll('#directorPresets .preset-chip').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        window.AuraUI.sfx.world();
+        const pid = btn.dataset.preset;
+        const st = await window.aura.applyLayoutPreset(pid);
+        if (st) {
+          activePresetId = st.config?.activeLayoutPreset || pid;
+          canUndo = !!st.canUndoAi;
+          syncDirectorUi();
+        }
+      });
+    });
+
+    aiUndoBtn.addEventListener('click', async () => {
+      window.AuraUI.sfx.tap();
+      const res = await window.aura.undoAiAction();
+      if (res && res.state) {
+        activePresetId = res.state.config?.activeLayoutPreset || 'custom';
+        canUndo = !!res.state.canUndoAi;
+        syncDirectorUi();
+      }
+    });
 
     function updateSettingsUi() {
       const prov = aiSettings.provider || 'pollinations';
@@ -592,26 +860,20 @@
         const empty = document.createElement('div');
         empty.className = 'ai-empty-state';
         empty.innerHTML = `
-          <div class="empty-badge">${window.AuraUI.icon('sparkle', 22)}</div>
-          <div class="empty-title">Aura Cloud AI — חינם ומהיר</div>
-          <div class="empty-sub">עוזר חכם בענן שזמין תמיד בלחיצה מהדוק או עם קיצור המקלדת Alt + A, ללא צורך במודל כבד על המחשב.</div>
+          <div class="empty-badge">${window.AuraUI.icon('sparkle', 20)}</div>
+          <div class="empty-title">Aura AI שולט בסדר ובעיצוב המסך</div>
+          <div class="empty-sub">בחר פריסה בלחיצה למעלה או כתוב ל-AI בשפה חופשית איך לסדר את הווידג׳טים, ה-Stacks, הצבעים ושורת המשימות.</div>
           <div class="quick-prompts">
-            <button class="prompt-chip" data-q="נסח לי הודעה קצרה, ברורה ומקצועית בנושא: ">ניסוח הודעה מהירה</button>
-            <button class="prompt-chip" data-q="תן לי 3 רעיונות יצירתיים וחכמים לשיפור יום העבודה שלי">רעיונות ופרודוקטיביות</button>
-            <button class="prompt-chip" data-q="הסבר לי בצורה פשוטה ותמציתית איך עובד: ">הסבר מושג בפשטות</button>
-            <button class="prompt-chip" data-q="כתוב לי סקריפט קצר או פקודה מועילה ב-Windows עבור: ">עזרה בקוד ומחשב</button>
+            <button class="prompt-chip" data-q="תסדר לי את כל המסך שיראה נקי, מיושר ויוקרתי">סדר את כל המסך שיראה יוקרתי</button>
+            <button class="prompt-chip" data-q="תעשה פריסת זן מינימליסטית ותסתיר את אייקוני Windows">פריסת זן נקייה בלי אייקונים</button>
+            <button class="prompt-chip" data-q="תרכז ותיישר את כל הווידג'טים בצד ימין של המסך">רכז הכל בצד ימין</button>
+            <button class="prompt-chip" data-q="תעביר לעולם עיצוב פלזמה קינטית ותדליק טפט חי">עיצוב פלזמה קינטית + טפט חי</button>
           </div>
         `;
         empty.querySelectorAll('.prompt-chip').forEach((chip) => {
           chip.addEventListener('click', () => {
             window.AuraUI.sfx.tap();
-            const q = chip.dataset.q;
-            if (q.endsWith(': ')) {
-              chatInput.value = q;
-              chatInput.focus();
-            } else {
-              sendUserMessage(q);
-            }
+            sendUserMessage(chip.dataset.q);
           });
         });
         chatFeed.appendChild(empty);
@@ -638,6 +900,19 @@
         bubble.textContent = m.content;
       }
       row.appendChild(bubble);
+
+      if (Array.isArray(m.executedActions) && m.executedActions.length > 0) {
+        const list = document.createElement('div');
+        list.className = 'action-badge-list';
+        m.executedActions.forEach((lbl) => {
+          const badge = document.createElement('span');
+          badge.className = 'action-badge';
+          badge.innerHTML = `${window.AuraUI.icon('check', 11)} <span></span>`;
+          badge.querySelector('span').textContent = lbl;
+          list.appendChild(badge);
+        });
+        row.appendChild(list);
+      }
 
       if (m.role === 'assistant' && !m.isError) {
         const tools = document.createElement('div');
@@ -684,7 +959,7 @@
       activeReqId = reqId;
       setBusyUi(true);
 
-      const botMsg = { role: 'assistant', content: '', pending: true, reqId };
+      const botMsg = { role: 'assistant', content: '', pending: true, reqId, executedActions: [] };
       messages.push(botMsg);
       streamingBubbleEl = appendMessageDom(botMsg);
       chatFeed.scrollTop = chatFeed.scrollHeight;
@@ -700,6 +975,16 @@
           messages.pop();
           renderFeed();
         }
+      } else if (res && res.ok) {
+        if (Array.isArray(res.executedActions) && res.executedActions.length > 0) {
+          botMsg.executedActions = res.executedActions;
+          window.AuraUI.sfx.world();
+        }
+        if (typeof res.canUndo === 'boolean') {
+          canUndo = res.canUndo;
+          syncDirectorUi();
+        }
+        renderFeed();
       }
       activeReqId = null;
       streamingBubbleEl = null;
@@ -732,6 +1017,14 @@
         }
       }
 
+      if (Array.isArray(pkt.executedActions)) {
+        botMsg.executedActions = pkt.executedActions;
+      }
+      if (typeof pkt.canUndo === 'boolean') {
+        canUndo = pkt.canUndo;
+        syncDirectorUi();
+      }
+
       if (pkt.done) {
         botMsg.pending = false;
         renderFeed();
@@ -750,7 +1043,7 @@
 
     chatInput.addEventListener('input', () => {
       chatInput.style.height = '38px';
-      chatInput.style.height = Math.min(92, chatInput.scrollHeight) + 'px';
+      chatInput.style.height = Math.min(86, chatInput.scrollHeight) + 'px';
     });
 
     chatInput.addEventListener('keydown', (e) => {
@@ -758,13 +1051,8 @@
         e.preventDefault();
         sendUserMessage();
       } else if (e.key === 'Escape') {
-        window.aura.hideAiWindow();
+        window.aura.setAiWindowMode('pill');
       }
-    });
-
-    document.getElementById('aiCloseBtn').addEventListener('click', () => {
-      window.AuraUI.sfx.tap();
-      window.aura.hideAiWindow();
     });
 
     document.getElementById('aiClearBtn').addEventListener('click', () => {
@@ -822,8 +1110,15 @@
       aiSettingsBtn.classList.remove('active');
     });
 
-    window.aura.onAiShown(() => {
-      chatInput.focus();
+    window.aura.onAiModeChanged((mode) => {
+      applyWindowMode(mode);
+    });
+
+    window.aura.onAiShown((data) => {
+      if (data && data.mode) applyWindowMode(data.mode);
+      if (!document.body.classList.contains('pill-mode')) {
+        chatInput.focus();
+      }
     });
 
     window.aura.onStateUpdate((st) => {
@@ -832,12 +1127,20 @@
         aiSettings.provider = st.config.ai.provider;
         updateSettingsUi();
       }
+      if (st.aiWindowMode) applyWindowMode(st.aiWindowMode);
+      activePresetId = st.config?.activeLayoutPreset || 'custom';
+      canUndo = !!st.canUndoAi;
+      syncDirectorUi();
     });
 
     Promise.all([window.aura.getState(), window.aura.getAiSettings()]).then(([st, s]) => {
       window.AuraUI.applyThemeVars(st.effectiveTheme, st.config);
       aiSettings = { ...aiSettings, ...s };
+      if (st.aiWindowMode) applyWindowMode(st.aiWindowMode);
+      activePresetId = st.config?.activeLayoutPreset || 'studio_symmetric';
+      canUndo = !!st.canUndoAi;
       updateSettingsUi();
+      syncDirectorUi();
       renderFeed();
     });
   </script>

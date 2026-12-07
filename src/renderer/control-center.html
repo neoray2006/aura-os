@@ -576,6 +576,154 @@
       transform: translateY(0);
       opacity: 1;
     }
+
+    /* ==================== Aura AI Spatial Director Pane ==================== */
+    .ai-top-cta {
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+      background: color-mix(in srgb, var(--accent) 18%, transparent);
+      color: var(--text);
+      font-family: var(--font-hebrew);
+      font-size: 12.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .ai-top-cta svg {
+      color: var(--accent);
+    }
+    .ai-top-cta:hover {
+      background: var(--accent);
+      color: #ffffff;
+    }
+    .ai-top-cta:hover svg {
+      color: #ffffff;
+    }
+
+    .ai-command-bar {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    .ai-command-input {
+      flex: 1;
+      padding: 12px 16px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      background: rgba(0, 0, 0, 0.22);
+      color: var(--text);
+      font-family: var(--font-hebrew);
+      font-size: 13.5px;
+      outline: none;
+      user-select: text;
+      transition: border-color 0.18s ease;
+    }
+    body.light-mode .ai-command-input {
+      background: #ffffff;
+    }
+    .ai-command-input:focus {
+      border-color: var(--accent);
+    }
+
+    .ai-quick-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .ai-result-card {
+      display: none;
+      margin-top: 14px;
+      padding: 13px 16px;
+      border-radius: 16px;
+      background: color-mix(in srgb, var(--accent) 10%, rgba(0, 0, 0, 0.16));
+      border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .ai-result-card.visible {
+      display: block;
+    }
+    .ai-exec-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .ai-exec-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--accent) 20%, transparent);
+      border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .ai-exec-badge svg {
+      color: var(--accent);
+    }
+
+    .layouts-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .layout-card {
+      padding: 16px 17px;
+      border-radius: 22px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+    }
+    .layout-card:hover {
+      transform: translateY(-2.5px);
+      border-color: var(--border-hi);
+    }
+    .layout-card.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1.5px var(--accent), 0 18px 36px -14px rgba(0, 0, 0, 0.55);
+    }
+    .layout-schematic {
+      height: 74px;
+      border-radius: 14px;
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid var(--border);
+      position: relative;
+      overflow: hidden;
+      direction: ltr;
+    }
+    body.light-mode .layout-schematic {
+      background: rgba(28, 25, 23, 0.055);
+    }
+    .schem-block {
+      position: absolute;
+      border-radius: 4px;
+      background: rgba(148, 163, 184, 0.32);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+    .schem-block.accent {
+      background: color-mix(in srgb, var(--accent) 62%, transparent);
+      border-color: var(--accent);
+    }
+    .layout-card-title {
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .layout-card-desc {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.42;
+    }
   </style>
 </head>
 <body>
@@ -592,6 +740,7 @@
       </div>
 
       <div class="topbar-controls">
+        <button id="topAiBtn" class="ai-top-cta"></button>
         <button id="topCmdBtn" class="btn-subtle" style="padding:7px 14px;"></button>
         <button id="topResetBtn" class="btn-subtle" style="padding:7px 14px;"></button>
         <button class="chrome-btn" data-win="minimize" id="winMin" title="מזער"></button>
@@ -605,6 +754,7 @@
       <aside class="studio-rail">
         <nav class="rail-nav">
           <button class="rail-item active" data-tab="worlds" id="navWorlds"></button>
+          <button class="rail-item" data-tab="ai" id="navAi"></button>
           <button class="rail-item" data-tab="shell" id="navShell"></button>
           <button class="rail-item" data-tab="stacks" id="navStacks"></button>
           <button class="rail-item" data-tab="objects" id="navObjects"></button>
@@ -718,6 +868,58 @@
               </label>
             </div>
           </div>
+        </section>
+
+        <!-- PANE AI: SPATIAL AI DIRECTOR & SMART LAYOUTS -->
+        <section id="pane-ai" class="view-pane">
+          <div class="hero-head">
+            <div>
+              <div class="hero-kicker mono-tag">AURA CLOUD AI // SPATIAL DIRECTOR</div>
+              <h1 class="hero-title">Aura AI וסידור מסך חכם</h1>
+              <p class="hero-sub">שליטה מלאה של AI בענן (100% חינם וללא מפתח) על סדר הווידג׳טים, ה-Stacks, הצבעים, אייקוני Windows ושורת המשימות.</p>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-shrink:0;">
+              <button id="studioAiUndoBtn" class="btn-subtle" style="display:none;"></button>
+              <button id="studioOpenAiFloatBtn" class="btn-aura"></button>
+            </div>
+          </div>
+
+          <div class="bento-panel aura-surface">
+            <div class="panel-head">
+              <div class="panel-title" id="studioAiConsoleTitle"></div>
+              <span class="tag-chip">FREE CLOUD • ACTIVE</span>
+            </div>
+
+            <div class="ai-command-bar">
+              <input
+                type="text"
+                id="studioAiInput"
+                class="ai-command-input"
+                placeholder="בקש מ-Aura AI לסדר ולעצב... (למשל: סדר את כל המסך נקי וסימטרי והסתר אייקוני Windows)"
+              />
+              <button id="studioAiRunBtn" class="btn-aura" style="padding:12px 22px;flex-shrink:0;">בצע ב-AI</button>
+            </div>
+
+            <div class="ai-quick-row" id="studioAiQuickChips">
+              <button class="pill-tab" data-aiprompt="תסדר לי את כל המסך בסימטריה נקייה ויוקרתית ותסתיר אייקוני Windows">סדר הכל בסימטריה נקייה</button>
+              <button class="pill-tab" data-aiprompt="תעשה פריסת זן מינימליסטית שקטה עם 80% מסך פנוי">פריסת זן מינימליסטית</button>
+              <button class="pill-tab" data-aiprompt="תרכז ותיישר את כל הווידג'טים וה-Stacks בצד ימין של המסך">רכז הכל בצד ימין</button>
+              <button class="pill-tab" data-aiprompt="תעביר לעולם עיצוב פלזמה קינטית ותדליק טפט חי">פלזמה קינטית + טפט חי</button>
+              <button class="pill-tab" data-aiprompt="תעביר למצב Aura מלא בלי שורת המשימות של Windows">הסתר שורת משימות (Aura מלא)</button>
+            </div>
+
+            <div id="studioAiResultCard" class="ai-result-card">
+              <div id="studioAiReplyText"></div>
+              <div id="studioAiExecBadges" class="ai-exec-badges"></div>
+            </div>
+          </div>
+
+          <div class="panel-head" style="margin:20px 2px 12px;">
+            <div class="panel-title" id="studioLayoutsTitle"></div>
+            <span class="mono-tag" style="color:var(--text-muted);">DPI & COLLISION SOLVER</span>
+          </div>
+
+          <div id="aiLayoutsGrid" class="layouts-grid"></div>
         </section>
 
         <!-- PANE 2: SHELL (CAPSULE, DOCK & TASKBAR) -->
@@ -1022,6 +1224,10 @@
               <div class="panel-title">קיצורי מקלדת גלובליים</div>
             </div>
             <div class="setting-row" style="padding-top:4px;">
+              <div class="setting-name">פתיחת Aura AI — עוזר ענן חינמי ובמאי סידור המסך</div>
+              <span class="tag-chip">ALT + A</span>
+            </div>
+            <div class="setting-row">
               <div class="setting-name">פתיחת שורת הפקודות המרחבית (חלונות פתוחים, אפליקציות, חישובים)</div>
               <span class="tag-chip">ALT + SPACE</span>
             </div>

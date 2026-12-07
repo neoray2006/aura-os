@@ -16,14 +16,19 @@ contextBridge.exposeInMainWorld('aura', {
   setMasterVolume: (payload) => ipcRenderer.invoke('aura:set-master-volume', payload),
   setAppAudio: (payload) => ipcRenderer.invoke('aura:set-app-audio', payload),
 
-  // Free Cloud AI Companion
+  // Free Cloud AI Companion & Spatial Layout Director
   toggleAiWindow: () => ipcRenderer.send('aura:toggle-ai'),
+  openAiWindow: () => ipcRenderer.invoke('aura:open-ai'),
   hideAiWindow: () => ipcRenderer.send('aura:hide-ai'),
+  setAiWindowMode: (mode) => ipcRenderer.invoke('aura:ai-set-mode', mode),
   setAiAlwaysOnTop: (onTop) => ipcRenderer.invoke('aura:ai-set-on-top', onTop),
   getAiSettings: () => ipcRenderer.invoke('aura:ai-get-settings'),
   saveAiSettings: (settings) => ipcRenderer.invoke('aura:ai-save-settings', settings),
   sendAiChat: (payload) => ipcRenderer.invoke('aura:ai-chat', payload),
   abortAiChat: (reqId) => ipcRenderer.send('aura:ai-abort', reqId),
+  getLayoutPresets: () => ipcRenderer.invoke('aura:get-layout-presets'),
+  applyLayoutPreset: (presetId) => ipcRenderer.invoke('aura:apply-layout-preset', presetId),
+  undoAiAction: () => ipcRenderer.invoke('aura:ai-undo'),
 
   rescanApps: () => ipcRenderer.invoke('aura:rescan-apps'),
   applyDesktopIconPack: (items) => ipcRenderer.invoke('aura:apply-icon-pack', items),
@@ -62,9 +67,14 @@ contextBridge.exposeInMainWorld('aura', {
     return () => ipcRenderer.removeListener('aura:launcher-shown', handler);
   },
   onAiShown: (cb) => {
-    const handler = () => cb();
+    const handler = (_e, data) => cb(data);
     ipcRenderer.on('aura:ai-shown', handler);
     return () => ipcRenderer.removeListener('aura:ai-shown', handler);
+  },
+  onAiModeChanged: (cb) => {
+    const handler = (_e, mode) => cb(mode);
+    ipcRenderer.on('aura:ai-mode', handler);
+    return () => ipcRenderer.removeListener('aura:ai-mode', handler);
   },
   onAiStream: (cb) => {
     const handler = (_e, data) => cb(data);

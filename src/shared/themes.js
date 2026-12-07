@@ -113,6 +113,8 @@ const THEMES = {
 
 const DEFAULT_CONFIG = {
   version: 2,
+  layoutVersion: 4,
+  activeLayoutPreset: 'studio_symmetric',
   themeId: 'aether',
   soundEffects: true,
   customOverrides: {
@@ -152,8 +154,8 @@ const DEFAULT_CONFIG = {
     portalUseThemedIcons: false,
     activeIconPackStyle: 'aether',
     portals: [
-      { id: 'stack-main', title: 'מרחב עבודה ומשחקים', category: 'apps', x: 0.035, y: 0.11, collapsed: false },
-      { id: 'stack-files', title: 'תיקיות ומסמכים', category: 'folders', x: 0.035, y: 0.52, collapsed: false }
+      { id: 'stack-main', title: 'מרחב עבודה ומשחקים', category: 'apps', x: 0.018, y: 0.067, collapsed: false },
+      { id: 'stack-files', title: 'תיקיות ומסמכים', category: 'folders', x: 0.018, y: 0.398, collapsed: true }
     ]
   },
   widgets: {
@@ -163,26 +165,26 @@ const DEFAULT_CONFIG = {
       use24h: true,
       showSeconds: false,
       greetingName: '',
-      x: 0.66,
-      y: 0.10
+      x: 0.802,
+      y: 0.067
     },
     telemetry: {
       enabled: true,
-      x: 0.66,
-      y: 0.36
+      x: 0.802,
+      y: 0.269
     },
     media: {
       enabled: true,
       ambientSound: 'off',
-      x: 0.66,
-      y: 0.61
+      x: 0.802,
+      y: 0.515
     },
     focus: {
       enabled: true,
-      noteText: 'המרחב האישי שלך ב-Aura OS.\nלחץ Alt + Space לפתיחת שורת הפקודות המרחבית.',
+      noteText: 'המרחב האישי שלך ב-Aura OS.\nאפשר לבקש מ-Aura AI לסדר ולעצב את כל המסך בשבילך.',
       pomodoroMinutes: 25,
-      x: 0.36,
-      y: 0.11
+      x: 0.018,
+      y: 0.469
     }
   },
   weather: {
@@ -198,7 +200,8 @@ const DEFAULT_CONFIG = {
   },
   ai: {
     provider: 'pollinations', // 'pollinations' (Free keyless) | 'gemini' | 'groq' | 'openrouter'
-    alwaysOnTop: true
+    alwaysOnTop: true,
+    compactMode: false
   }
 };
 

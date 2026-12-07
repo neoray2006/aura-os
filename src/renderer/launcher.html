@@ -194,12 +194,28 @@
 
     const SYSTEM_COMMANDS = [
       {
-        title: 'פתח את Aura Cloud AI — עוזר ענן חינמי (Alt+A)',
-        sub: 'חלון AI מהיר, קומפקטי וחינמי בענן (ללא צורך במפתח)',
-        tag: 'AI CLOUD',
+        title: 'פתח את Aura AI — במאי סידור המסך ועוזר ענן (Alt+A)',
+        sub: 'שליטה חכמה בסדר הווידג׳טים, העיצוב והמחשב בענן חינמי',
+        tag: 'AI DIRECTOR',
         svg: 'sparkle',
-        kw: 'ai chat cloud assistant עוזר חכם בינה מלאכותית צאט ענן חינם',
-        run: () => window.aura.toggleAiWindow()
+        kw: 'ai chat cloud assistant layout סדר מסך עוזר חכם בינה מלאכותית צאט ענן חינם',
+        run: () => window.aura.openAiWindow()
+      },
+      {
+        title: 'סידור מסך ב-AI: סימטריה אדריכלית נקייה',
+        sub: 'יישור אנכי מדויק בימין ובשמאל עם מרכז מסך פתוח',
+        tag: 'AI LAYOUT',
+        svg: 'layout',
+        kw: 'arrange layout clean symmetric סדר מסך סימטרי נקי יישור',
+        run: () => window.aura.applyLayoutPreset('studio_symmetric')
+      },
+      {
+        title: 'סידור מסך ב-AI: זן מינימליסטי (82% מסך פנוי)',
+        sub: 'שעון ו-Sonic Deck בלבד עם קפסולות Stacks מכווצות',
+        tag: 'AI LAYOUT',
+        svg: 'layout',
+        kw: 'zen minimal clean זן מינימליסטי שקט',
+        run: () => window.aura.applyLayoutPreset('minimal_zen')
       },
       {
         title: 'פתח את Aura Studio',

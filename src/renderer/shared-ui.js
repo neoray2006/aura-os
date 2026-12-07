@@ -40,7 +40,10 @@ window.AuraUI = (function () {
     eye: `<path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="2.6" stroke="currentColor" stroke-width="1.7"/>`,
     power: `<path d="M12 3.5v7.5M7.2 6.2a7.5 7.5 0 1 0 9.6 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`,
     chevronDown: `<path d="M6.5 9.5L12 15l5.5-5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`,
-    chevronLeft: `<path d="M14.5 6.5L9 12l5.5 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`
+    chevronLeft: `<path d="M14.5 6.5L9 12l5.5 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`,
+    layout: `<rect x="3.5" y="4" width="7.5" height="16" rx="2.2" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="4" width="7" height="7" rx="2.2" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="13.5" width="7" height="6.5" rx="2.2" stroke="currentColor" stroke-width="1.7"/>`,
+    undo: `<path d="M9 7L4.5 11.5 9 16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 11.5h9.5a5 5 0 0 1 0 10H12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`,
+    expand: `<path d="M14.5 4.5h5v5M19.5 4.5L13.5 10.5M9.5 19.5h-5v-5M4.5 19.5l6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`
   };
 
   function icon(name, size = 17, extraClass = '') {
