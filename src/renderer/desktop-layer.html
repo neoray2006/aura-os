@@ -22,6 +22,15 @@
       z-index: 0;
     }
 
+    #screenFilterOverlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 90;
+      opacity: 0;
+      transition: opacity 0.35s ease, background 0.35s ease;
+    }
+
     #desktopStage {
       position: fixed;
       inset: 0;
@@ -104,9 +113,57 @@
       font-size: 13px;
       font-weight: 600;
       color: var(--text);
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .weather-pill:hover {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 16%, transparent);
     }
     .weather-pill svg {
       color: var(--accent);
+    }
+
+    .forecast-drawer {
+      display: none;
+      margin-top: 11px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      flex-direction: column;
+      gap: 7px;
+    }
+    .forecast-drawer.open {
+      display: flex;
+    }
+    .forecast-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .fc-day {
+      padding: 6px 6px;
+      border-radius: 11px;
+      background: rgba(148, 163, 184, 0.06);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      font-size: 10.5px;
+    }
+    .fc-day svg {
+      color: var(--accent);
+    }
+    .fc-city-btn {
+      align-self: flex-end;
+      background: none;
+      border: none;
+      color: var(--accent);
+      font-family: var(--font-hebrew);
+      font-size: 10.8px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 0;
     }
 
     .time-meta-row {
@@ -751,10 +808,241 @@
       word-break: break-word;
       overflow-wrap: anywhere;
     }
+
+    /* ==================== 6. Tasks & Daily Agenda Widget ==================== */
+    .tasks-obj,
+    .quickhub-obj {
+      width: 316px;
+      padding: 14px 16px 16px;
+    }
+
+    .obj-head-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .obj-head-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.8px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .obj-head-title svg {
+      color: var(--accent);
+    }
+    .mini-pill-action {
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.08);
+      color: var(--text-muted);
+      font-family: var(--font-hebrew);
+      font-size: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .mini-pill-action:hover {
+      color: var(--text);
+      border-color: var(--accent);
+    }
+
+    .tasks-progress-track {
+      height: 4px;
+      border-radius: 99px;
+      background: rgba(148, 163, 184, 0.16);
+      overflow: hidden;
+      margin-bottom: 9px;
+    }
+    .tasks-progress-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      transition: width 0.25s ease;
+    }
+
+    .task-add-row {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .task-add-input {
+      flex: 1;
+      padding: 6px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(0, 0, 0, 0.18);
+      color: var(--text);
+      font-family: var(--font-hebrew);
+      font-size: 11.8px;
+      outline: none;
+      user-select: text;
+    }
+    body.light-mode .task-add-input {
+      background: rgba(255, 255, 255, 0.68);
+    }
+    .task-add-input:focus {
+      border-color: var(--accent);
+    }
+    .task-add-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .tasks-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 132px;
+      overflow-y: auto;
+    }
+    .task-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 8px;
+      border-radius: 10px;
+      background: rgba(148, 163, 184, 0.06);
+      border: 1px solid transparent;
+      transition: all 0.15s ease;
+    }
+    .task-item:hover {
+      border-color: var(--border);
+    }
+    .task-item.priority {
+      border-color: color-mix(in srgb, var(--accent) 36%, transparent);
+    }
+    .task-check {
+      width: 18px;
+      height: 18px;
+      border-radius: 6px;
+      border: 1.5px solid var(--border-hi);
+      background: transparent;
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      padding: 0;
+    }
+    .task-item.done .task-check {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+    .task-text {
+      flex: 1;
+      font-size: 11.8px;
+      color: var(--text);
+      line-height: 1.3;
+      word-break: break-word;
+    }
+    .task-item.done .task-text {
+      text-decoration: line-through;
+      opacity: 0.5;
+    }
+    .task-mini-ico {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      padding: 2px;
+      display: inline-flex;
+      opacity: 0.7;
+    }
+    .task-mini-ico:hover,
+    .task-mini-ico.active {
+      color: var(--accent);
+      opacity: 1;
+    }
+
+    /* ==================== 7. Smart Clipboard Vault & Quick OS Hub ==================== */
+    .quick-tiles-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      margin-bottom: 9px;
+    }
+    .q-tile {
+      padding: 7px 3px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.07);
+      color: var(--text);
+      font-family: var(--font-hebrew);
+      font-size: 9.8px;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .q-tile svg {
+      color: var(--accent);
+    }
+    .q-tile:hover,
+    .q-tile.active {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 18%, transparent);
+    }
+
+    .clip-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 122px;
+      overflow-y: auto;
+    }
+    .clip-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 10px;
+      background: rgba(148, 163, 184, 0.06);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .clip-row:hover {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 12%, transparent);
+    }
+    .clip-txt {
+      flex: 1;
+      font-size: 11px;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      direction: auto;
+    }
+    .clip-badge {
+      font-family: var(--font-mono);
+      font-size: 9px;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
   </style>
 </head>
 <body>
   <canvas id="wallpaperCanvas"></canvas>
+  <div id="screenFilterOverlay"></div>
 
   <div id="desktopStage">
     <!-- 1. Sculptural Timepiece & Atmosphere -->
@@ -762,10 +1050,10 @@
       <div class="grip-indicator"></div>
       <div class="time-hero-row">
         <div id="clockTime" class="time-digits num-display dot-capable">00:00</div>
-        <div class="weather-pill">
+        <button id="weatherTogglePill" class="weather-pill" title="לחץ לתחזית 3 ימים והחלפת עיר">
           <span id="weatherSvgSlot"></span>
           <span id="weatherTempText" class="num-display">23°</span>
-        </div>
+        </button>
       </div>
       <div class="time-meta-row">
         <div>
@@ -773,6 +1061,10 @@
           <div id="clockGreeting" class="greeting-sub"></div>
         </div>
         <div class="live-beacon" title="Aura Spatial Sync"></div>
+      </div>
+      <div id="forecastDrawer" class="forecast-drawer">
+        <div id="forecastGrid" class="forecast-grid"></div>
+        <button id="cycleCityBtn" class="fc-city-btn">החלף עיר ↻</button>
       </div>
     </div>
 
@@ -865,7 +1157,43 @@
       <textarea id="editorialPad" class="editorial-pad" placeholder="כתוב מחשבה, משימה או תזכורת במרחב שלך..."></textarea>
     </div>
 
-    <!-- 5. Magnetic App Stacks -->
+    <!-- 5. Tasks & Daily Agenda Widget -->
+    <div id="widgetTasks" class="spatial-object aura-surface tasks-obj desktop-interactive" data-drag-kind="widget" data-drag-key="tasks" style="display:none;">
+      <div class="grip-indicator"></div>
+      <div class="obj-head-row">
+        <div class="obj-head-title" id="tasksHeadTitle"></div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span id="tasksCountBadge" class="mono-tag" style="color:var(--accent);">0/0</span>
+          <button id="tasksClearDoneBtn" class="mini-pill-action">נקה גמורות</button>
+        </div>
+      </div>
+      <div class="tasks-progress-track">
+        <div id="tasksProgressFill" class="tasks-progress-fill" style="width:0%"></div>
+      </div>
+      <div class="task-add-row">
+        <input type="text" id="taskNewInput" class="task-add-input" placeholder="+ הוסף משימה או יעד..." />
+        <button id="taskAddBtn" class="task-add-btn" title="הוסף משימה"></button>
+      </div>
+      <div id="tasksList" class="tasks-list"></div>
+    </div>
+
+    <!-- 6. Smart Clipboard Vault & Quick OS Hub -->
+    <div id="widgetQuickhub" class="spatial-object aura-surface quickhub-obj desktop-interactive" data-drag-kind="widget" data-drag-key="quickhub" style="display:none;">
+      <div class="grip-indicator"></div>
+      <div class="obj-head-row">
+        <div class="obj-head-title" id="quickhubHeadTitle"></div>
+        <button id="clipClearBtn" class="mini-pill-action">נקה היסטוריה</button>
+      </div>
+      <div class="quick-tiles-row">
+        <button id="qtSnip" class="q-tile" title="צילום וגזירת אזור במסך"></button>
+        <button id="qtDimmer" class="q-tile" title="פילטר עמעום לילה חם למסך"></button>
+        <button id="qtScene" class="q-tile" title="החלף מצב מרחב (סטודיו / פוקוס / גיימינג / קולנוע)"></button>
+        <button id="qtLock" class="q-tile" title="נעל מחשב מיידית"></button>
+      </div>
+      <div id="clipList" class="clip-list"></div>
+    </div>
+
+    <!-- 7. Magnetic App Stacks -->
     <div id="portalsContainer"></div>
   </div>
 
@@ -891,6 +1219,13 @@
     document.getElementById('mixerIcoSlot').innerHTML = window.AuraUI.icon('sliders', 14);
     document.getElementById('pomoStartBtn').innerHTML = window.AuraUI.icon('play', 14);
     document.getElementById('pomoResetBtn').innerHTML = window.AuraUI.icon('reset', 14);
+    document.getElementById('tasksHeadTitle').innerHTML = `${window.AuraUI.icon('listCheck', 15)} <span>משימות ויעדים</span>`;
+    document.getElementById('taskAddBtn').innerHTML = window.AuraUI.icon('plus', 14);
+    document.getElementById('quickhubHeadTitle').innerHTML = `${window.AuraUI.icon('clipboard', 15)} <span>כלים ולוח העתקות</span>`;
+    document.getElementById('qtSnip').innerHTML = `${window.AuraUI.icon('camera', 15)}<span>גזירת מסך</span>`;
+    document.getElementById('qtDimmer').innerHTML = `${window.AuraUI.icon('brightness', 15)}<span id="qtDimmerLbl">לילה 0%</span>`;
+    document.getElementById('qtScene').innerHTML = `${window.AuraUI.icon('zap', 15)}<span id="qtSceneLbl">סטודיו</span>`;
+    document.getElementById('qtLock').innerHTML = `${window.AuraUI.icon('lock', 15)}<span>נעל PC</span>`;
 
     // Wallpaper Animator (Audio-Reactive!)
     const wpCanvas = document.getElementById('wallpaperCanvas');
@@ -1021,6 +1356,37 @@
     }
     setInterval(updateTimepiece, 1000);
 
+    const CITIES_CYCLE = [
+      { city: 'תל אביב', lat: 32.0853, lon: 34.7818 },
+      { city: 'ירושלים', lat: 31.7683, lon: 35.2137 },
+      { city: 'חיפה', lat: 32.794, lon: 34.9896 },
+      { city: 'באר שבע', lat: 31.253, lon: 34.7915 },
+      { city: 'אילת', lat: 29.5577, lon: 34.9519 }
+    ];
+
+    document.getElementById('weatherTogglePill').addEventListener('click', (e) => {
+      e.stopPropagation();
+      window.AuraUI.sfx.tap();
+      document.getElementById('forecastDrawer').classList.toggle('open');
+    });
+
+    document.getElementById('cycleCityBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!appState) return;
+      window.AuraUI.sfx.tap();
+      const curCity = appState.config.weather?.city || 'תל אביב';
+      const idx = CITIES_CYCLE.findIndex((c) => c.city === curCity);
+      const next = CITIES_CYCLE[(idx + 1) % CITIES_CYCLE.length];
+      lastWeatherKey = '';
+      window.aura.updateConfig({ weather: next });
+    });
+
+    function weatherCodeToIcon(code, isDay = 1) {
+      if (code >= 51) return 'rain';
+      if (code >= 1 && code <= 48) return 'cloud';
+      return isDay === 0 ? 'moon' : 'sun';
+    }
+
     async function refreshWeather() {
       if (!appState || !appState.config.weather) return;
       const w = appState.config.weather;
@@ -1030,18 +1396,33 @@
 
       try {
         const res = await fetch(
-          `https://api.open-meteo.com/v1/forecast?latitude=${w.lat}&longitude=${w.lon}&current_weather=true`
+          `https://api.open-meteo.com/v1/forecast?latitude=${w.lat}&longitude=${w.lon}&current_weather=true&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=3`
         );
         if (res.ok) {
           const json = await res.json();
           const cw = json.current_weather;
           if (cw) {
             document.getElementById('weatherTempText').textContent = `${Math.round(cw.temperature)}°`;
-            let ico = 'sun';
-            if (cw.weathercode >= 1 && cw.weathercode <= 48) ico = 'cloud';
-            else if (cw.weathercode >= 51) ico = 'rain';
-            else if (cw.is_day === 0) ico = 'moon';
+            const ico = weatherCodeToIcon(cw.weathercode, cw.is_day);
             document.getElementById('weatherSvgSlot').innerHTML = window.AuraUI.icon(ico, 16);
+          }
+          if (json.daily && Array.isArray(json.daily.time)) {
+            const labels = ['היום', 'מחר', 'מחרתיים'];
+            const fg = document.getElementById('forecastGrid');
+            fg.innerHTML = '';
+            json.daily.time.slice(0, 3).forEach((_, idx) => {
+              const hi = Math.round(json.daily.temperature_2m_max[idx]);
+              const lo = Math.round(json.daily.temperature_2m_min[idx]);
+              const dIco = weatherCodeToIcon(json.daily.weathercode[idx], 1);
+              const cell = document.createElement('div');
+              cell.className = 'fc-day';
+              cell.innerHTML = `
+                <span style="font-weight:700;">${labels[idx]}</span>
+                ${window.AuraUI.icon(dIco, 15)}
+                <span class="num-display" style="color:var(--text-muted);">${lo}° / <b style="color:var(--text);">${hi}°</b></span>
+              `;
+              fg.appendChild(cell);
+            });
           }
         }
       } catch (_) {}
@@ -1565,7 +1946,9 @@
         ['widgetClock', wCfg.clock],
         ['widgetTelemetry', wCfg.telemetry],
         ['widgetMedia', wCfg.media],
-        ['widgetFocus', wCfg.focus]
+        ['widgetFocus', wCfg.focus],
+        ['widgetTasks', wCfg.tasks],
+        ['widgetQuickhub', wCfg.quickhub]
       ];
 
       for (const [id, c] of entries) {
@@ -1602,16 +1985,201 @@
         .replace(/>/g, '&gt;');
     }
 
+    // ==================== 6. Tasks & Daily Agenda Logic ====================
+    const taskNewInput = document.getElementById('taskNewInput');
+    function getTasksArray() {
+      return Array.isArray(appState?.config?.widgets?.tasks?.items)
+        ? appState.config.widgets.tasks.items
+        : [];
+    }
+
+    function saveTasksArray(nextItems) {
+      window.aura.updateConfig({
+        widgets: { tasks: { items: nextItems } }
+      });
+    }
+
+    function addNewTaskFromInput() {
+      const txt = taskNewInput.value.trim();
+      if (!txt) return;
+      window.AuraUI.sfx.tap();
+      taskNewInput.value = '';
+      const next = [
+        { id: 't-' + Date.now(), text: txt, done: false, priority: false },
+        ...getTasksArray()
+      ];
+      saveTasksArray(next);
+    }
+
+    document.getElementById('taskAddBtn').addEventListener('click', addNewTaskFromInput);
+    taskNewInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addNewTaskFromInput();
+      }
+    });
+
+    document.getElementById('tasksClearDoneBtn').addEventListener('click', () => {
+      window.AuraUI.sfx.tap();
+      saveTasksArray(getTasksArray().filter((t) => !t.done));
+    });
+
+    function renderTasks() {
+      const listEl = document.getElementById('tasksList');
+      if (!listEl) return;
+      const items = getTasksArray();
+      const doneCount = items.filter((t) => t.done).length;
+      document.getElementById('tasksCountBadge').textContent = `${doneCount}/${items.length}`;
+      const pct = items.length > 0 ? Math.round((doneCount / items.length) * 100) : 0;
+      document.getElementById('tasksProgressFill').style.width = `${pct}%`;
+
+      listEl.innerHTML = '';
+      if (items.length === 0) {
+        listEl.innerHTML = `<div class="mixer-empty">אין משימות פתוחות — הוסף יעד למעלה או בקש מ-Aura AI.</div>`;
+        return;
+      }
+
+      items.forEach((item) => {
+        const row = document.createElement('div');
+        row.className = `task-item${item.done ? ' done' : ''}${item.priority ? ' priority' : ''}`;
+        row.innerHTML = `
+          <button class="task-check" title="סמן כהושלם">${item.done ? window.AuraUI.icon('check', 12) : ''}</button>
+          <span class="task-text">${escapeHtml(item.text)}</span>
+          <button class="task-mini-ico star-btn${item.priority ? ' active' : ''}" title="עדיפות גבוהה">${window.AuraUI.icon('star', 12)}</button>
+          <button class="task-mini-ico del-btn" title="מחק">${window.AuraUI.icon('close', 12)}</button>
+        `;
+        row.querySelector('.task-check').addEventListener('click', () => {
+          window.AuraUI.sfx.tap();
+          saveTasksArray(items.map((x) => (x.id === item.id ? { ...x, done: !x.done } : x)));
+        });
+        row.querySelector('.star-btn').addEventListener('click', () => {
+          window.AuraUI.sfx.tap();
+          saveTasksArray(items.map((x) => (x.id === item.id ? { ...x, priority: !x.priority } : x)));
+        });
+        row.querySelector('.del-btn').addEventListener('click', () => {
+          window.AuraUI.sfx.tap();
+          saveTasksArray(items.filter((x) => x.id !== item.id));
+        });
+        listEl.appendChild(row);
+      });
+    }
+
+    // ==================== 7. Smart Clipboard Vault & Quick OS Hub ====================
+    let clipItems = [];
+
+    function renderClipboardVault() {
+      const el = document.getElementById('clipList');
+      if (!el) return;
+      el.innerHTML = '';
+      if (!clipItems.length) {
+        el.innerHTML = `<div class="mixer-empty">כל טקסט שתעתיק במחשב יישמר כאן לגישה בלחיצה.</div>`;
+        return;
+      }
+      clipItems.slice(0, 6).forEach((item) => {
+        const row = document.createElement('div');
+        row.className = 'clip-row';
+        row.title = 'לחץ להעתקה חוזרת ללוח';
+        row.innerHTML = `
+          <span class="clip-txt">${escapeHtml(item.text.replace(/\s+/g, ' '))}</span>
+          <span class="clip-badge">${item.pinned ? 'PIN' : 'COPY'}</span>
+          <button class="task-mini-ico pin-c${item.pinned ? ' active' : ''}" title="נעץ פריט">${window.AuraUI.icon('pin', 11)}</button>
+        `;
+        row.addEventListener('click', async (e) => {
+          if (e.target.closest('.pin-c')) return;
+          window.AuraUI.sfx.tap();
+          await window.aura.copyClipboardItem(item.text);
+          const b = row.querySelector('.clip-badge');
+          b.textContent = 'הועתק!';
+          setTimeout(() => {
+            b.textContent = item.pinned ? 'PIN' : 'COPY';
+          }, 1100);
+        });
+        row.querySelector('.pin-c').addEventListener('click', async (e) => {
+          e.stopPropagation();
+          window.AuraUI.sfx.tap();
+          clipItems = await window.aura.togglePinClipboardItem(item.id);
+          renderClipboardVault();
+        });
+        el.appendChild(row);
+      });
+    }
+
+    document.getElementById('clipClearBtn').addEventListener('click', async () => {
+      window.AuraUI.sfx.tap();
+      clipItems = await window.aura.clearClipboardHistory();
+      renderClipboardVault();
+    });
+
+    document.getElementById('qtSnip').addEventListener('click', () => {
+      window.AuraUI.sfx.tap();
+      window.aura.launchItem('ms-screenclip:');
+    });
+
+    document.getElementById('qtDimmer').addEventListener('click', () => {
+      if (!appState) return;
+      window.AuraUI.sfx.tap();
+      const cur = appState.config.screenFilter?.dimmer || 0;
+      const next = cur === 0 ? 18 : cur < 32 ? 36 : 0;
+      window.aura.updateConfig({ screenFilter: { dimmer: next } });
+    });
+
+    const SCENE_ORDER = ['creator_full', 'deep_focus', 'gaming_boost', 'cinema_lounge'];
+    const SCENE_SHORT = { creator_full: 'סטודיו', deep_focus: 'פוקוס', gaming_boost: 'גיימינג', cinema_lounge: 'קולנוע' };
+    document.getElementById('qtScene').addEventListener('click', async () => {
+      if (!appState) return;
+      window.AuraUI.sfx.world();
+      const cur = appState.config.activeScene || 'creator_full';
+      const next = SCENE_ORDER[(SCENE_ORDER.indexOf(cur) + 1) % SCENE_ORDER.length];
+      await window.aura.applyWorkspaceScene(next);
+    });
+
+    document.getElementById('qtLock').addEventListener('click', () => {
+      window.AuraUI.sfx.tap();
+      window.aura.systemAction('lock_workstation');
+    });
+
+    function syncScreenFilterAndHub() {
+      if (!appState) return;
+      const dim = Math.max(0, Math.min(68, appState.config.screenFilter?.dimmer || 0));
+      const warmth = Math.max(0, Math.min(100, appState.config.screenFilter?.warmth ?? 28));
+      const overlay = document.getElementById('screenFilterOverlay');
+      if (dim <= 0) {
+        overlay.style.opacity = '0';
+      } else {
+        const warmAlpha = (warmth / 100) * 0.22;
+        overlay.style.background = `linear-gradient(180deg, rgba(255, 146, 64, ${warmAlpha.toFixed(3)}), rgba(8, 6, 4, 0.88))`;
+        overlay.style.opacity = (dim / 100).toFixed(3);
+      }
+      const dLbl = document.getElementById('qtDimmerLbl');
+      if (dLbl) dLbl.textContent = dim > 0 ? `לילה ${dim}%` : 'לילה כבוי';
+      document.getElementById('qtDimmer').classList.toggle('active', dim > 0);
+
+      const sc = appState.config.activeScene || 'creator_full';
+      const sLbl = document.getElementById('qtSceneLbl');
+      if (sLbl) sLbl.textContent = SCENE_SHORT[sc] || 'סטודיו';
+    }
+
     function syncAll(st) {
       appState = st;
+      if (Array.isArray(st.clipboardHistory)) clipItems = st.clipboardHistory;
       window.AuraUI.applyThemeVars(st.effectiveTheme, st.config);
       layoutObjects();
       updateTimepiece();
       renderTelemetry(st.telemetry);
       renderStacks();
+      renderTasks();
+      renderClipboardVault();
+      syncScreenFilterAndHub();
       refreshWeather();
       refreshAudioMixer();
     }
+
+    window.aura.onClipboardUpdate((hist) => {
+      if (Array.isArray(hist)) {
+        clipItems = hist;
+        renderClipboardVault();
+      }
+    });
 
     window.aura.onAudioPulse((p) => {
       audioPeak = p || 0;

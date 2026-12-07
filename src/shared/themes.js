@@ -113,10 +113,15 @@ const THEMES = {
 
 const DEFAULT_CONFIG = {
   version: 2,
-  layoutVersion: 4,
+  layoutVersion: 5,
   activeLayoutPreset: 'studio_symmetric',
+  activeScene: 'creator_full',
   themeId: 'aether',
   soundEffects: true,
+  screenFilter: {
+    dimmer: 0, // 0..65
+    warmth: 28 // 0..100
+  },
   customOverrides: {
     enabled: false,
     accent: '#818cf8',
@@ -185,6 +190,21 @@ const DEFAULT_CONFIG = {
       pomodoroMinutes: 25,
       x: 0.018,
       y: 0.469
+    },
+    tasks: {
+      enabled: true,
+      x: 0.585,
+      y: 0.067,
+      items: [
+        { id: 't-1', text: 'להגדיר מפתח API אישי או לעבוד ב-Free Cloud', done: false, priority: true },
+        { id: 't-2', text: 'לנסות מצבי מרחב (פוקוס / גיימינג / קולנוע)', done: false, priority: false },
+        { id: 't-3', text: 'לפתוח את שורת הפקודות החכמה ב-Alt + Space', done: false, priority: false }
+      ]
+    },
+    quickhub: {
+      enabled: true,
+      x: 0.585,
+      y: 0.362
     }
   },
   weather: {
@@ -199,7 +219,9 @@ const DEFAULT_CONFIG = {
     syncWindowsTheme: false
   },
   ai: {
-    provider: 'pollinations', // 'pollinations' (Free keyless) | 'gemini' | 'groq' | 'openrouter'
+    provider: 'pollinations', // 'pollinations' | 'gemini' | 'openai' | 'anthropic' | 'groq' | 'openrouter'
+    customModel: '',
+    customBaseUrl: '',
     alwaysOnTop: true,
     compactMode: false
   }

@@ -163,7 +163,7 @@
           id="cmdInput"
           class="cmd-input"
           type="text"
-          placeholder="חפש אפליקציה, עבור בין חלונות, החלף עולם עיצוב או חשב..."
+          placeholder="חפש אפליקציה, הקלד ? לפקודת AI, חפש ב-yt/g, הדבק מ-clip או חשב..."
           autofocus
         />
         <span class="kbd-badge">ESC</span>
@@ -195,11 +195,67 @@
     const SYSTEM_COMMANDS = [
       {
         title: 'פתח את Aura AI — במאי סידור המסך ועוזר ענן (Alt+A)',
-        sub: 'שליטה חכמה בסדר הווידג׳טים, העיצוב והמחשב בענן חינמי',
+        sub: 'שליטה חכמה בסדר הווידג׳טים, העיצוב, המשימות והמחשב',
         tag: 'AI DIRECTOR',
         svg: 'sparkle',
         kw: 'ai chat cloud assistant layout סדר מסך עוזר חכם בינה מלאכותית צאט ענן חינם',
         run: () => window.aura.openAiWindow()
+      },
+      {
+        title: 'הגדר מפתח API אישי ומודל AI (Gemini / OpenAI / Claude / Groq)',
+        sub: 'חיבור מפתח API פרטי או שימוש בענן החינמי ללא מפתח',
+        tag: 'API KEY',
+        svg: 'key',
+        kw: 'api key openai gemini claude groq openrouter מפתח מודל הגדרות',
+        run: () => window.aura.openControlCenter('ai')
+      },
+      {
+        title: 'מצב מרחב: פוקוס עמוק (Deep Focus + גשם + משימות)',
+        sub: 'מפעיל לוח משימות, פומודורו, סאונד גשם ומסתיר הסחות דעת',
+        tag: 'SCENE',
+        svg: 'listCheck',
+        kw: 'focus mode deep work פוקוס עמוק למידה ריכוז גשם משימות',
+        run: () => window.aura.applyWorkspaceScene('deep_focus')
+      },
+      {
+        title: 'מצב מרחב: גיימינג וביצועים (Gaming OLED HUD)',
+        sub: 'עיצוב פלזמה קינטית, ניטור CPU/RAM וכיבוי שיידרים ל-0% עומס',
+        tag: 'SCENE',
+        svg: 'gamepad',
+        kw: 'gaming mode boost performance גיימינג משחקים ביצועים',
+        run: () => window.aura.applyWorkspaceScene('gaming_boost')
+      },
+      {
+        title: 'מצב מרחב: קולנוע ולילה (Cinema & Night Dimmer)',
+        sub: 'פריסת זן נקייה, פילטר עמעום לילה חם ושיידר מגיב לסאונד',
+        tag: 'SCENE',
+        svg: 'film',
+        kw: 'cinema movie night lounge קולנוע לילה סרט עמעום',
+        run: () => window.aura.applyWorkspaceScene('cinema_lounge')
+      },
+      {
+        title: 'מצב מרחב: סטודיו מלא (Creator Full Suite)',
+        sub: 'כל הווידג׳טים, המשימות וכספת ההעתקות בסימטריה אדריכלית',
+        tag: 'SCENE',
+        svg: 'orb',
+        kw: 'creator studio full סטודיו מלא יוצר הכל',
+        run: () => window.aura.applyWorkspaceScene('creator_full')
+      },
+      {
+        title: 'גזירת וצילום אזור במסך (Windows Snip)',
+        sub: 'פתיחה מיידית של כלי החיתוך והצילום',
+        tag: 'TOOL',
+        svg: 'camera',
+        kw: 'screenshot snip capture צילום מסך גזירה תמונה',
+        run: () => window.aura.launchItem('ms-screenclip:')
+      },
+      {
+        title: 'נעל את המחשב מיידית (Lock PC)',
+        sub: 'נעילת תחנת העבודה של Windows',
+        tag: 'SYSTEM',
+        svg: 'lock',
+        kw: 'lock pc workstation נעל מחשב נעילה',
+        run: () => window.aura.systemAction('lock_workstation')
       },
       {
         title: 'סידור מסך ב-AI: סימטריה אדריכלית נקייה',
@@ -313,6 +369,82 @@
       }
 
       const out = [];
+      const rawTrim = query.trim();
+
+      // 1. Direct AI Command prefix (? ... or ai ...)
+      if (rawTrim.startsWith('?') || rawTrim.toLowerCase().startsWith('ai ')) {
+        const aiPrompt = rawTrim.startsWith('?') ? rawTrim.slice(1).trim() : rawTrim.slice(3).trim();
+        if (aiPrompt.length > 0) {
+          out.push({
+            title: `פקודה ל-Aura AI: "${aiPrompt}"`,
+            sub: 'הפעל מיד על שולחן העבודה ופתח את תשובת ה-AI',
+            tag: 'RUN AI',
+            svg: 'sparkle',
+            run: async () => {
+              await window.aura.openAiWindow();
+              await window.aura.sendAiChat({
+                reqId: 'launcher-ai-' + Date.now(),
+                messages: [{ role: 'user', content: aiPrompt }]
+              });
+            }
+          });
+        }
+      }
+
+      // 2. Quick Web Search prefixes (yt / gh / g / direct URL)
+      if (/^yt\s+(.+)/i.test(rawTrim)) {
+        const term = rawTrim.replace(/^yt\s+/i, '').trim();
+        out.push({
+          title: `חיפוש ב-YouTube: "${term}"`,
+          sub: 'פתיחה ישירה ביוטיוב',
+          tag: 'YOUTUBE',
+          svg: 'play',
+          run: () => window.aura.openExternalUrl('https://www.youtube.com/results?search_query=' + encodeURIComponent(term))
+        });
+      } else if (/^gh\s+(.+)/i.test(rawTrim)) {
+        const term = rawTrim.replace(/^gh\s+/i, '').trim();
+        out.push({
+          title: `חיפוש ב-GitHub: "${term}"`,
+          sub: 'חיפוש ריפוזיטוריז וקוד ב-GitHub',
+          tag: 'GITHUB',
+          svg: 'globe',
+          run: () => window.aura.openExternalUrl('https://github.com/search?q=' + encodeURIComponent(term))
+        });
+      } else if (/^g\s+(.+)/i.test(rawTrim)) {
+        const term = rawTrim.replace(/^g\s+/i, '').trim();
+        out.push({
+          title: `חיפוש ב-Google: "${term}"`,
+          sub: 'פתיחה בדפדפן ברירת המחדל',
+          tag: 'GOOGLE',
+          svg: 'search',
+          run: () => window.aura.openExternalUrl('https://www.google.com/search?q=' + encodeURIComponent(term))
+        });
+      } else if (/^(https?:\/\/|[a-z0-9-]+\.(com|co\.il|org|net|io|ai|dev)(\/.*)?$)/i.test(rawTrim)) {
+        const url = /^https?:\/\//i.test(rawTrim) ? rawTrim : 'https://' + rawTrim;
+        out.push({
+          title: `פתח כתובת: ${url}`,
+          sub: 'ניווט ישיר בדפדפן',
+          tag: 'URL',
+          svg: 'globe',
+          run: () => window.aura.openExternalUrl(url)
+        });
+      }
+
+      // 3. Clipboard History search ("clip" or matching copied text)
+      const clips = appState?.clipboardHistory || [];
+      const showAllClips = q === 'clip' || q === 'clipboard' || q === 'העתק' || q === 'לוח';
+      for (const c of clips) {
+        if (showAllClips || (q.length >= 2 && c.text.toLowerCase().includes(q))) {
+          const singleLine = c.text.replace(/\s+/g, ' ').slice(0, 72);
+          out.push({
+            title: singleLine,
+            sub: 'היסטוריית לוח העתקות • לחץ Enter להעתקה מיידית',
+            tag: c.pinned ? 'PIN CLIP' : 'CLIPBOARD',
+            svg: 'clipboard',
+            run: () => window.aura.copyClipboardItem(c.text)
+          });
+        }
+      }
 
       // Open Windows first when matching
       const openWins = appState?.telemetry?.openWindows || [];

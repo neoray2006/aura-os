@@ -146,9 +146,11 @@
     }
 
     .ai-title {
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: 700;
+      letter-spacing: -0.01em;
       line-height: 1.15;
+      white-space: nowrap;
       color: var(--text);
     }
 
@@ -301,10 +303,42 @@
       display: flex;
     }
 
+    .ai-api-pill-btn {
+      height: 26px;
+      padding: 0 8px;
+      border-radius: 8px;
+      border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+      background: color-mix(in srgb, var(--accent) 14%, transparent);
+      color: var(--text);
+      font-family: var(--font-hebrew);
+      font-size: 10.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .ai-api-pill-btn:hover,
+    .ai-api-pill-btn.active {
+      background: color-mix(in srgb, var(--accent) 28%, transparent);
+      border-color: var(--accent);
+    }
+    .api-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #94a3b8;
+    }
+    .api-dot.live {
+      background: #22c55e;
+      box-shadow: 0 0 8px #22c55e;
+    }
+
     .provider-pills {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 5px;
     }
 
     .prov-pill {
@@ -364,15 +398,43 @@
     }
 
     .key-save-btn {
-      padding: 0 12px;
+      padding: 0 11px;
+      height: 32px;
       border-radius: 9px;
       border: none;
       background: var(--accent);
       color: #ffffff;
       font-family: var(--font-hebrew);
-      font-size: 11.5px;
+      font-size: 11px;
       font-weight: 700;
       cursor: pointer;
+      white-space: nowrap;
+    }
+    .key-icon-mini {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.08);
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .key-icon-mini:hover {
+      color: var(--text);
+      border-color: var(--border-hi);
+    }
+    .key-test-feedback {
+      font-size: 10.8px;
+      min-height: 14px;
+      color: #4ade80;
+      font-weight: 600;
+    }
+    .key-test-feedback.err {
+      color: #f87171;
     }
 
     .key-helper-row {
@@ -680,44 +742,59 @@
           <button id="aiHideBtn" class="ai-icon-btn" title="הסתר לדוק (Alt+A)"></button>
           <button id="aiPillModeBtn" class="ai-icon-btn" title="מזער לקפסולה צפה על המסך"></button>
           <button id="aiClearBtn" class="ai-icon-btn" title="נקה שיחה"></button>
-          <button id="aiSettingsBtn" class="ai-icon-btn" title="ספק ענן חינמי"></button>
+          <button id="aiSettingsBtn" class="ai-api-pill-btn" title="הגדר מפתח API אישי או בחר מודל ענן">
+            <span id="apiKeyDot" class="api-dot"></span>
+            <span id="apiPillIcon"></span>
+            <span>API</span>
+          </button>
           <button id="aiPinBtn" class="ai-icon-btn active" title="נעוץ מעל חלונות"></button>
         </div>
       </div>
 
-      <!-- 1-Click Smart Layout Director Bar -->
+      <!-- 1-Click Smart Layout & Workspace Scene Director Bar -->
       <div class="ai-director-bar">
         <div class="director-top">
           <span class="director-label" id="directorLabel"></span>
           <button id="aiUndoBtn" class="undo-mini-btn"></button>
         </div>
         <div class="director-presets" id="directorPresets">
-          <button class="preset-chip" data-preset="studio_symmetric" title="יישור אדריכלי סימטרי בימין ובשמאל">סימטרי נקי</button>
-          <button class="preset-chip" data-preset="minimal_zen" title="שעון ושמע בלבד עם 82% מסך נקי">זן מינימלי</button>
-          <button class="preset-chip" data-preset="right_monolith" title="הכל מרוכז ומיושר בימין המסך">מונוליט ימני</button>
-          <button class="preset-chip" data-preset="cyber_cockpit" title="ניטור מערכת, שמע וכל ה-Stacks">קוקפיט מלא</button>
+          <button class="preset-chip" data-preset="studio_symmetric" title="יישור אדריכלי סימטרי בימין ובשמאל">סימטרי מלא</button>
+          <button class="preset-chip" data-preset="minimal_zen" title="שעון ושמע בלבד עם 82% מסך נקי">זן נקי</button>
+          <button class="preset-chip" data-scene="deep_focus" title="משימות, פומודורו וגשם מרגיע">מצב פוקוס</button>
+          <button class="preset-chip" data-scene="gaming_boost" title="פלזמה OLED וניטור ביצועים ללא עומס">מצב גיימינג</button>
         </div>
       </div>
 
-      <!-- Free Cloud Provider Selector Drawer -->
+      <!-- Multi-Provider API Key & Model Selector Drawer -->
       <div id="settingsDrawer" class="ai-settings-drawer">
-        <div class="mono-tag" style="color:var(--text-muted);direction:ltr;text-align:right;">CLOUD ENGINE // 100% FREE</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <span class="mono-tag" style="color:var(--accent);direction:ltr;">AI ENGINE & API KEYS</span>
+          <button id="openStudioAiKeysBtn" class="free-link-btn">פתח מסך API מלא ב-Studio</button>
+        </div>
         <div class="provider-pills" id="providerPills">
-          <button class="prov-pill active" data-prov="pollinations">Aura Free Cloud (ללא מפתח)</button>
-          <button class="prov-pill" data-prov="gemini">Google Gemini (חינם)</button>
-          <button class="prov-pill" data-prov="groq">Groq Cloud (חינם)</button>
-          <button class="prov-pill" data-prov="openrouter">OpenRouter (:free)</button>
+          <button class="prov-pill active" data-prov="pollinations">Free Cloud</button>
+          <button class="prov-pill" data-prov="gemini">Gemini API</button>
+          <button class="prov-pill" data-prov="openai">OpenAI</button>
+          <button class="prov-pill" data-prov="anthropic">Claude</button>
+          <button class="prov-pill" data-prov="groq">Groq Fast</button>
+          <button class="prov-pill" data-prov="openrouter">OpenRouter</button>
         </div>
 
         <div id="keyConfigBox" class="key-config-box">
           <div class="key-helper-row">
-            <span id="keyStatusText">נדרש מפתח API חינמי</span>
-            <button id="getFreeKeyBtn" class="free-link-btn">קבל מפתח בחינם</button>
+            <span id="keyStatusText">הזן מפתח API אישי:</span>
+            <button id="getFreeKeyBtn" class="free-link-btn">קבל מפתח API</button>
           </div>
           <div class="key-input-row">
-            <input type="password" id="apiKeyInput" class="key-input" placeholder="Paste free API key..." />
-            <button id="saveKeyBtn" class="key-save-btn">שמור</button>
+            <input type="password" id="apiKeyInput" class="key-input" placeholder="Paste API key..." />
+            <button id="toggleEyeBtn" class="key-icon-mini" title="הצג / הסתר מפתח"></button>
+            <button id="clearKeyBtn" class="key-icon-mini" title="מחק מפתח שמור"></button>
           </div>
+          <div class="key-input-row">
+            <input type="text" id="customModelInput" class="key-input" placeholder="מודל (אופציונלי, למשל gpt-4o)" />
+            <button id="saveKeyBtn" class="key-save-btn">שמור ובדוק</button>
+          </div>
+          <div id="keyTestFeedback" class="key-test-feedback"></div>
         </div>
       </div>
 
@@ -741,7 +818,9 @@
     document.getElementById('pillExpandBtn').innerHTML = window.AuraUI.icon('expand', 13);
     document.getElementById('brandOrb').innerHTML = window.AuraUI.icon('sparkle', 15);
     document.getElementById('aiPinBtn').innerHTML = window.AuraUI.icon('pin', 13);
-    document.getElementById('aiSettingsBtn').innerHTML = window.AuraUI.icon('settings', 13);
+    document.getElementById('apiPillIcon').innerHTML = window.AuraUI.icon('key', 12);
+    document.getElementById('toggleEyeBtn').innerHTML = window.AuraUI.icon('eye', 13);
+    document.getElementById('clearKeyBtn').innerHTML = window.AuraUI.icon('trash', 13);
     document.getElementById('aiClearBtn').innerHTML = window.AuraUI.icon('trash', 13);
     document.getElementById('aiPillModeBtn').innerHTML = window.AuraUI.icon('minimize', 13);
     document.getElementById('aiHideBtn').innerHTML = window.AuraUI.icon('close', 13);
@@ -756,31 +835,42 @@
     const settingsDrawer = document.getElementById('settingsDrawer');
     const keyConfigBox = document.getElementById('keyConfigBox');
     const apiKeyInput = document.getElementById('apiKeyInput');
+    const customModelInput = document.getElementById('customModelInput');
     const keyStatusText = document.getElementById('keyStatusText');
+    const keyTestFeedback = document.getElementById('keyTestFeedback');
     const getFreeKeyBtn = document.getElementById('getFreeKeyBtn');
+    const apiKeyDot = document.getElementById('apiKeyDot');
     const aiPinBtn = document.getElementById('aiPinBtn');
     const aiSettingsBtn = document.getElementById('aiSettingsBtn');
     const aiUndoBtn = document.getElementById('aiUndoBtn');
 
     let aiSettings = {
       provider: 'pollinations',
+      customModel: '',
+      customBaseUrl: '',
       alwaysOnTop: true,
       hasGeminiKey: false,
+      hasOpenaiKey: false,
+      hasAnthropicKey: false,
       hasGroqKey: false,
-      hasOpenrouterKey: false
+      hasOpenrouterKey: false,
+      maskedKeys: {}
     };
 
     let activePresetId = 'studio_symmetric';
+    let activeSceneId = 'creator_full';
     let canUndo = false;
     let messages = [];
     let activeReqId = null;
     let streamingBubbleEl = null;
 
     const PROVIDER_META = {
-      pollinations: { badge: 'AURA FREE CLOUD • NO KEY', url: '' },
-      gemini: { badge: 'GEMINI FLASH • FREE TIER', url: 'https://aistudio.google.com/apikey' },
-      groq: { badge: 'GROQ CLOUD • FREE TIER', url: 'https://console.groq.com/keys' },
-      openrouter: { badge: 'OPENROUTER • FREE MODELS', url: 'https://openrouter.ai/keys' }
+      pollinations: { badge: 'AURA FREE CLOUD • NO KEY', url: '', modelHint: '', keyField: '' },
+      gemini: { badge: 'GOOGLE GEMINI • API KEY', url: 'https://aistudio.google.com/apikey', modelHint: 'מודל (למשל gemini-2.5-flash)', keyField: 'geminiKey', hasProp: 'hasGeminiKey' },
+      openai: { badge: 'OPENAI • API KEY', url: 'https://platform.openai.com/api-keys', modelHint: 'מודל (ברירת מחדל: gpt-4o-mini)', keyField: 'openaiKey', hasProp: 'hasOpenaiKey' },
+      anthropic: { badge: 'ANTHROPIC CLAUDE • API KEY', url: 'https://console.anthropic.com/settings/keys', modelHint: 'מודל (claude-3-7-sonnet-latest)', keyField: 'anthropicKey', hasProp: 'hasAnthropicKey' },
+      groq: { badge: 'GROQ CLOUD • API KEY', url: 'https://console.groq.com/keys', modelHint: 'מודל (llama-3.3-70b-versatile)', keyField: 'groqKey', hasProp: 'hasGroqKey' },
+      openrouter: { badge: 'OPENROUTER • API KEY', url: 'https://openrouter.ai/keys', modelHint: 'מודל (למשל openai/gpt-4o)', keyField: 'openrouterKey', hasProp: 'hasOpenrouterKey' }
     };
 
     function applyWindowMode(mode) {
@@ -804,7 +894,11 @@
 
     function syncDirectorUi() {
       document.querySelectorAll('#directorPresets .preset-chip').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.preset === activePresetId);
+        if (btn.dataset.preset) {
+          btn.classList.toggle('active', btn.dataset.preset === activePresetId && activeSceneId === 'creator_full');
+        } else if (btn.dataset.scene) {
+          btn.classList.toggle('active', btn.dataset.scene === activeSceneId);
+        }
       });
       aiUndoBtn.classList.toggle('visible', !!canUndo);
     }
@@ -812,6 +906,16 @@
     document.querySelectorAll('#directorPresets .preset-chip').forEach((btn) => {
       btn.addEventListener('click', async () => {
         window.AuraUI.sfx.world();
+        if (btn.dataset.scene) {
+          const st = await window.aura.applyWorkspaceScene(btn.dataset.scene);
+          if (st) {
+            activeSceneId = st.config?.activeScene || btn.dataset.scene;
+            activePresetId = st.config?.activeLayoutPreset || activePresetId;
+            canUndo = !!st.canUndoAi;
+            syncDirectorUi();
+          }
+          return;
+        }
         const pid = btn.dataset.preset;
         const st = await window.aura.applyLayoutPreset(pid);
         if (st) {
@@ -834,8 +938,16 @@
 
     function updateSettingsUi() {
       const prov = aiSettings.provider || 'pollinations';
-      providerBadge.textContent = PROVIDER_META[prov]?.badge || 'FREE CLOUD • READY';
+      const meta = PROVIDER_META[prov] || PROVIDER_META.pollinations;
+      const hasKey = meta.hasProp ? !!aiSettings[meta.hasProp] : false;
+      const masked = (aiSettings.maskedKeys && aiSettings.maskedKeys[prov]) || '';
+
+      providerBadge.textContent =
+        prov !== 'pollinations' && aiSettings.customModel
+          ? `${prov.toUpperCase()} • ${aiSettings.customModel.toUpperCase()}`
+          : meta.badge;
       aiPinBtn.classList.toggle('active', !!aiSettings.alwaysOnTop);
+      apiKeyDot.classList.toggle('live', prov === 'pollinations' || hasKey);
 
       document.querySelectorAll('#providerPills .prov-pill').forEach((b) => {
         b.classList.toggle('active', b.dataset.prov === prov);
@@ -845,12 +957,12 @@
         keyConfigBox.classList.remove('visible');
       } else {
         keyConfigBox.classList.add('visible');
-        const hasKey =
-          (prov === 'gemini' && aiSettings.hasGeminiKey) ||
-          (prov === 'groq' && aiSettings.hasGroqKey) ||
-          (prov === 'openrouter' && aiSettings.hasOpenrouterKey);
-        keyStatusText.textContent = hasKey ? 'מפתח שמור ומוכן לשימוש' : 'הזן מפתח חינמי לספק זה:';
-        apiKeyInput.placeholder = hasKey ? '•••••••••••••••• (שמור)' : 'הדבק מפתח חינמי...';
+        keyStatusText.textContent = hasKey ? `מפתח שמור (${masked})` : 'הזן מפתח API לספק זה:';
+        apiKeyInput.placeholder = hasKey ? `${masked} (הדבק חדש להחלפה)` : 'Paste API Key...';
+        customModelInput.placeholder = meta.modelHint || 'Model ID (optional)';
+        if (document.activeElement !== customModelInput) {
+          customModelInput.value = aiSettings.customModel || '';
+        }
       }
     }
 
@@ -865,9 +977,9 @@
           <div class="empty-sub">בחר פריסה בלחיצה למעלה או כתוב ל-AI בשפה חופשית איך לסדר את הווידג׳טים, ה-Stacks, הצבעים ושורת המשימות.</div>
           <div class="quick-prompts">
             <button class="prompt-chip" data-q="תסדר לי את כל המסך שיראה נקי, מיושר ויוקרתי">סדר את כל המסך שיראה יוקרתי</button>
-            <button class="prompt-chip" data-q="תעשה פריסת זן מינימליסטית ותסתיר את אייקוני Windows">פריסת זן נקייה בלי אייקונים</button>
-            <button class="prompt-chip" data-q="תרכז ותיישר את כל הווידג'טים בצד ימין של המסך">רכז הכל בצד ימין</button>
-            <button class="prompt-chip" data-q="תעביר לעולם עיצוב פלזמה קינטית ותדליק טפט חי">עיצוב פלזמה קינטית + טפט חי</button>
+            <button class="prompt-chip" data-q="תוסיף משימה: לסיים את הפרויקט היום בערב">הוסף משימה חדשה לשולחן העבודה</button>
+            <button class="prompt-chip" data-q="תפעיל מצב פוקוס עמוק עם גשם מרגיע">הפעל מצב פוקוס עמוק + גשם</button>
+            <button class="prompt-chip" data-q="תעביר למצב גיימינג וביצועים עם עיצוב פלזמה">מצב גיימינג וביצועים (OLED)</button>
           </div>
         `;
         empty.querySelectorAll('.prompt-chip').forEach((chip) => {
@@ -1000,6 +1112,10 @@
         botMsg.pending = false;
         botMsg.isError = true;
         botMsg.content = pkt.error;
+        if (String(pkt.error).includes('מפתח') || String(pkt.error).includes('API')) {
+          settingsDrawer.classList.add('open');
+          aiSettingsBtn.classList.add('active');
+        }
         renderFeed();
         return;
       }
@@ -1077,10 +1193,34 @@
       aiSettingsBtn.classList.toggle('active', settingsDrawer.classList.contains('open'));
     });
 
+    document.getElementById('openStudioAiKeysBtn').addEventListener('click', () => {
+      window.AuraUI.sfx.tap();
+      window.aura.openControlCenter('ai');
+    });
+
+    document.getElementById('toggleEyeBtn').addEventListener('click', () => {
+      const isPw = apiKeyInput.type === 'password';
+      apiKeyInput.type = isPw ? 'text' : 'password';
+      document.getElementById('toggleEyeBtn').innerHTML = window.AuraUI.icon(isPw ? 'eyeOff' : 'eye', 13);
+    });
+
+    document.getElementById('clearKeyBtn').addEventListener('click', async () => {
+      const meta = PROVIDER_META[aiSettings.provider];
+      if (!meta || !meta.keyField) return;
+      window.AuraUI.sfx.tap();
+      const res = await window.aura.saveAiSettings({ [meta.keyField]: '' });
+      aiSettings = { ...aiSettings, ...res };
+      apiKeyInput.value = '';
+      keyTestFeedback.textContent = 'המפתח נמחק מהמכשיר';
+      keyTestFeedback.classList.remove('err');
+      updateSettingsUi();
+    });
+
     document.querySelectorAll('#providerPills .prov-pill').forEach((btn) => {
       btn.addEventListener('click', async () => {
         window.AuraUI.sfx.tap();
         const prov = btn.dataset.prov;
+        keyTestFeedback.textContent = '';
         const res = await window.aura.saveAiSettings({ provider: prov });
         aiSettings = { ...aiSettings, ...res };
         apiKeyInput.value = '';
@@ -1095,19 +1235,44 @@
 
     document.getElementById('saveKeyBtn').addEventListener('click', async () => {
       const val = apiKeyInput.value.trim();
-      if (!val) return;
+      const mdl = customModelInput.value.trim();
+      const meta = PROVIDER_META[aiSettings.provider];
+      if (!meta) return;
       window.AuraUI.sfx.tap();
-      const patch = { provider: aiSettings.provider };
-      if (aiSettings.provider === 'gemini') patch.geminiKey = val;
-      else if (aiSettings.provider === 'groq') patch.groqKey = val;
-      else if (aiSettings.provider === 'openrouter') patch.openrouterKey = val;
 
-      const res = await window.aura.saveAiSettings(patch);
-      aiSettings = { ...aiSettings, ...res };
+      const patch = { provider: aiSettings.provider, customModel: mdl };
+      if (val && meta.keyField) {
+        patch[meta.keyField] = val;
+      }
+
+      const saveBtn = document.getElementById('saveKeyBtn');
+      saveBtn.textContent = 'בודק...';
+      keyTestFeedback.classList.remove('err');
+      keyTestFeedback.textContent = 'שומר ובודק חיבור חי לספק ה-AI...';
+
+      const testRes = await window.aura.testAiConnection(patch);
+      saveBtn.textContent = 'שמור ובדוק';
+      if (testRes && testRes.settings) {
+        aiSettings = { ...aiSettings, ...testRes.settings };
+      }
       apiKeyInput.value = '';
       updateSettingsUi();
-      settingsDrawer.classList.remove('open');
-      aiSettingsBtn.classList.remove('active');
+
+      if (testRes && testRes.ok) {
+        window.AuraUI.sfx.world();
+        keyTestFeedback.classList.remove('err');
+        keyTestFeedback.textContent = `מחובר בהצלחה (${testRes.modelLabel})`;
+      } else {
+        keyTestFeedback.classList.add('err');
+        keyTestFeedback.textContent = testRes?.error || 'המפתח נשמר אך הבדיקה נכשלה';
+      }
+    });
+
+    window.aura.onAiSettingsUpdate((s) => {
+      if (s) {
+        aiSettings = { ...aiSettings, ...s };
+        updateSettingsUi();
+      }
     });
 
     window.aura.onAiModeChanged((mode) => {
@@ -1129,6 +1294,7 @@
       }
       if (st.aiWindowMode) applyWindowMode(st.aiWindowMode);
       activePresetId = st.config?.activeLayoutPreset || 'custom';
+      activeSceneId = st.config?.activeScene || 'creator_full';
       canUndo = !!st.canUndoAi;
       syncDirectorUi();
     });
@@ -1138,8 +1304,14 @@
       aiSettings = { ...aiSettings, ...s };
       if (st.aiWindowMode) applyWindowMode(st.aiWindowMode);
       activePresetId = st.config?.activeLayoutPreset || 'studio_symmetric';
+      activeSceneId = st.config?.activeScene || 'creator_full';
       canUndo = !!st.canUndoAi;
       updateSettingsUi();
+      const initMeta = PROVIDER_META[aiSettings.provider];
+      if (initMeta && initMeta.hasProp && !aiSettings[initMeta.hasProp]) {
+        settingsDrawer.classList.add('open');
+        aiSettingsBtn.classList.add('active');
+      }
       syncDirectorUi();
       renderFeed();
     });

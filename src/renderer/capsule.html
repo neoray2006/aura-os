@@ -40,11 +40,37 @@
     }
 
     .capsule-shell.expanded {
-      width: 630px;
-      height: 204px;
+      width: 636px;
+      height: 224px;
       border-radius: 30px;
-      padding: 14px 20px 16px;
+      padding: 13px 20px 14px;
       cursor: default;
+    }
+
+    .scene-mini-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .scene-mini-pill {
+      padding: 4px 6px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.06);
+      color: var(--text-muted);
+      font-family: var(--font-hebrew);
+      font-size: 10.2px;
+      font-weight: 600;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .scene-mini-pill:hover,
+    .scene-mini-pill.active {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 20%, transparent);
+      color: var(--text);
     }
 
     /* Compact Top Strip */
@@ -302,6 +328,13 @@
           </div>
         </div>
 
+        <div class="scene-mini-strip" id="capScenesStrip">
+          <button class="scene-mini-pill" data-cscene="creator_full">סטודיו מלא</button>
+          <button class="scene-mini-pill" data-cscene="deep_focus">פוקוס עמוק</button>
+          <button class="scene-mini-pill" data-cscene="gaming_boost">מצב גיימינג</button>
+          <button class="scene-mini-pill" data-cscene="cinema_lounge">קולנוע ולילה</button>
+        </div>
+
         <div class="vitals-strip">
           <div class="vital-meter">
             <span class="mono-tag" id="capCpuText">CPU 0%</span>
@@ -394,6 +427,14 @@
       window.aura.systemAction('toggle_desktop_icons');
     };
 
+    document.querySelectorAll('#capScenesStrip .scene-mini-pill').forEach((btn) => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        window.AuraUI.sfx.world();
+        await window.aura.applyWorkspaceScene(btn.dataset.cscene);
+      });
+    });
+
     // Living Plasma Orb + Audio Wave Animation Loop (60fps)
     const orbCanvas = document.getElementById('orbCanvas');
     const orbCtx = orbCanvas.getContext('2d');
@@ -480,15 +521,24 @@
 
     window.aura.onTelemetry((tel) => applyTelemetry(tel));
 
+    function syncCapsuleScene() {
+      const sc = appState?.config?.activeScene || 'creator_full';
+      document.querySelectorAll('#capScenesStrip .scene-mini-pill').forEach((b) => {
+        b.classList.toggle('active', b.dataset.cscene === sc);
+      });
+    }
+
     window.aura.onStateUpdate((st) => {
       appState = st;
       window.AuraUI.applyThemeVars(st.effectiveTheme, st.config);
+      syncCapsuleScene();
       applyTelemetry(st.telemetry);
     });
 
     window.aura.getState().then((st) => {
       appState = st;
       window.AuraUI.applyThemeVars(st.effectiveTheme, st.config);
+      syncCapsuleScene();
       applyTelemetry(st.telemetry);
     });
   </script>

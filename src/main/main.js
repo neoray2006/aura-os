@@ -8,7 +8,8 @@ const {
   screen,
   shell,
   nativeImage,
-  desktopCapturer
+  desktopCapturer,
+  clipboard
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -16,7 +17,9 @@ const { NativeBridge } = require('./nativeBridge');
 const { THEMES, DEFAULT_CONFIG } = require('../shared/themes');
 const {
   LAYOUT_PRESETS,
+  WORKSPACE_SCENES,
   computeSmartLayoutPatch,
+  computeWorkspaceScenePatch,
   resolveSpatialCollisions,
   parseAiActionsFromReply,
   inferFallbackActionsFromPrompt,
@@ -56,6 +59,11 @@ let cachedOpenRouterFreeModel = null;
 let previousConfigSnapshot = null;
 let aiWindowMode = 'expanded';
 let needsLayoutMigration = false;
+let clipboardTimer = null;
+let lastObservedClipText = '';
+let clipboardHistory = [
+  { id: 'clip-seed-1', text: 'Alt + Space לפתיחת שורת הפקודות והמחשבון המרחבי', pinned: false, ts: Date.now() }
+];
 
 let config = null;
 let scannedApps = [];
@@ -119,6 +127,79 @@ function saveAiSecrets(patch) {
   }
 }
 
+function maskApiKey(key) {
+  const k = String(key || '').trim();
+  if (!k) return '';
+  if (k.length <= 8) return '••••••••';
+  return `${k.slice(0, 4)}••••${k.slice(-4)}`;
+}
+
+function buildAiSettingsPayload() {
+  const secrets = loadAiSecrets();
+  return {
+    provider: config?.ai?.provider || 'pollinations',
+    customModel: config?.ai?.customModel || '',
+    customBaseUrl: config?.ai?.customBaseUrl || '',
+    alwaysOnTop: config?.ai?.alwaysOnTop !== false,
+    hasGeminiKey: !!(secrets.geminiKey && secrets.geminiKey.trim()),
+    hasOpenaiKey: !!(secrets.openaiKey && secrets.openaiKey.trim()),
+    hasAnthropicKey: !!(secrets.anthropicKey && secrets.anthropicKey.trim()),
+    hasGroqKey: !!(secrets.groqKey && secrets.groqKey.trim()),
+    hasOpenrouterKey: !!(secrets.openrouterKey && secrets.openrouterKey.trim()),
+    maskedKeys: {
+      gemini: maskApiKey(secrets.geminiKey),
+      openai: maskApiKey(secrets.openaiKey),
+      anthropic: maskApiKey(secrets.anthropicKey),
+      groq: maskApiKey(secrets.groqKey),
+      openrouter: maskApiKey(secrets.openrouterKey)
+    }
+  };
+}
+
+function broadcastAiSettings() {
+  const payload = buildAiSettingsPayload();
+  for (const w of allWindows()) {
+    w.webContents.send('aura:ai-settings-updated', payload);
+  }
+}
+
+function broadcastClipboard() {
+  for (const w of allWindows()) {
+    w.webContents.send('aura:clipboard-updated', clipboardHistory);
+  }
+}
+
+function pollClipboard() {
+  if (isQuitting) return;
+  try {
+    const txt = (clipboard.readText() || '').trim();
+    if (!txt || txt === lastObservedClipText || txt.length > 4000) return;
+    lastObservedClipText = txt;
+    // Avoid recording raw secret API keys into visible clipboard vault
+    if (/^(sk-[a-zA-Z0-9_-]{20,}|AIza[a-zA-Z0-9_-]{25,}|gsk_[a-zA-Z0-9_-]{20,})$/.test(txt)) {
+      return;
+    }
+    const existingIdx = clipboardHistory.findIndex((c) => c.text === txt);
+    if (existingIdx >= 0) {
+      const item = clipboardHistory.splice(existingIdx, 1)[0];
+      item.ts = Date.now();
+      clipboardHistory.unshift(item);
+    } else {
+      clipboardHistory.unshift({
+        id: 'clip-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        text: txt,
+        pinned: false,
+        ts: Date.now()
+      });
+    }
+    // Keep pinned + up to 12 total items
+    const pinned = clipboardHistory.filter((c) => c.pinned);
+    const unpinned = clipboardHistory.filter((c) => !c.pinned);
+    clipboardHistory = [...pinned, ...unpinned].slice(0, 12);
+    broadcastClipboard();
+  } catch (_) {}
+}
+
 function deepMerge(target, source) {
   if (!source || typeof source !== 'object') return target;
   const out = Array.isArray(target) ? [...target] : { ...target };
@@ -140,7 +221,7 @@ function loadConfig() {
     if (fs.existsSync(p)) {
       const raw = JSON.parse(fs.readFileSync(p, 'utf8'));
       if (raw && raw.version === 2 && THEMES[raw.themeId]) {
-        needsLayoutMigration = !raw.layoutVersion || raw.layoutVersion < 4;
+        needsLayoutMigration = !raw.layoutVersion || raw.layoutVersion < 5;
         config = deepMerge(DEFAULT_CONFIG, raw);
         return;
       }
@@ -177,6 +258,9 @@ function getFullState() {
     themes: THEMES,
     effectiveTheme: getEffectiveTheme(),
     layoutPresets: LAYOUT_PRESETS,
+    workspaceScenes: WORKSPACE_SCENES,
+    aiSettings: buildAiSettingsPayload(),
+    clipboardHistory,
     canUndoAi: !!previousConfigSnapshot,
     aiWindowMode,
     apps: scannedApps,
@@ -432,7 +516,6 @@ function createCapsuleWindow() {
     minimizable: false,
     maximizable: false,
     fullscreenable: false,
-    focusable: false,
     skipTaskbar: true,
     hasShadow: false,
     webPreferences: {
@@ -442,13 +525,13 @@ function createCapsuleWindow() {
     }
   });
 
-  capsuleWindow.setAlwaysOnTop(true, 'pop-up-menu');
+  capsuleWindow.setAlwaysOnTop(true, 'floating');
   capsuleWindow.setIgnoreMouseEvents(true, { forward: true });
-  guardFramelessOverlay(capsuleWindow, true);
+  guardFramelessOverlay(capsuleWindow, false);
   capsuleWindow.webContents.on('did-finish-load', () => {
-    applyOverlayWindowStyle(capsuleWindow, true);
+    applyOverlayWindowStyle(capsuleWindow, false);
     if (capsuleWindow && !capsuleWindow.isDestroyed()) {
-      capsuleWindow.setAlwaysOnTop(true, 'pop-up-menu');
+      capsuleWindow.setAlwaysOnTop(true, 'floating');
       capsuleWindow.setIgnoreMouseEvents(true, { forward: true });
     }
   });
@@ -492,7 +575,6 @@ function createDockWindow() {
     minimizable: false,
     maximizable: false,
     fullscreenable: false,
-    focusable: false,
     skipTaskbar: true,
     hasShadow: false,
     webPreferences: {
@@ -502,13 +584,13 @@ function createDockWindow() {
     }
   });
 
-  dockWindow.setAlwaysOnTop(true, 'pop-up-menu');
+  dockWindow.setAlwaysOnTop(true, 'floating');
   dockWindow.setIgnoreMouseEvents(true, { forward: true });
-  guardFramelessOverlay(dockWindow, true);
+  guardFramelessOverlay(dockWindow, false);
   dockWindow.webContents.on('did-finish-load', () => {
-    applyOverlayWindowStyle(dockWindow, true);
+    applyOverlayWindowStyle(dockWindow, false);
     if (dockWindow && !dockWindow.isDestroyed()) {
-      dockWindow.setAlwaysOnTop(true, 'pop-up-menu');
+      dockWindow.setAlwaysOnTop(true, 'floating');
       dockWindow.setIgnoreMouseEvents(true, { forward: true });
     }
   });
@@ -846,6 +928,8 @@ function saveUndoSnapshot() {
       JSON.stringify({
         themeId: config.themeId,
         activeLayoutPreset: config.activeLayoutPreset || 'custom',
+        activeScene: config.activeScene || 'creator_full',
+        screenFilter: config.screenFilter || { dimmer: 0, warmth: 28 },
         customOverrides: config.customOverrides,
         capsule: config.capsule,
         dock: {
@@ -873,6 +957,16 @@ async function applySmartLayoutPreset(presetId, recordUndo = true) {
   const bounds = screen.getPrimaryDisplay().bounds;
   const patch = computeSmartLayoutPatch(presetId, config, bounds);
   return applyConfigUpdate(patch);
+}
+
+async function applyWorkspaceScene(sceneId, recordUndo = true) {
+  if (recordUndo) saveUndoSnapshot();
+  const bounds = screen.getPrimaryDisplay().bounds;
+  const scenePatch = computeWorkspaceScenePatch(sceneId, config, bounds);
+  if (scenePatch.themeId && scenePatch.themeId !== config.themeId) {
+    await applyThemeById(scenePatch.themeId);
+  }
+  return applyConfigUpdate(scenePatch);
 }
 
 async function undoLastAiAction() {
@@ -910,11 +1004,55 @@ async function executeAiActions(actions) {
   const patch = {};
   let touchedCustomCoords = false;
 
-  if (actions.layoutPreset) {
+  if (actions.scene && WORKSPACE_SCENES.some((s) => s.id === actions.scene)) {
+    const sp = computeWorkspaceScenePatch(actions.scene, config, bounds);
+    if (sp.themeId && THEMES[sp.themeId] && !actions.themeId) {
+      await applyThemeById(sp.themeId);
+    }
+    Object.assign(patch, sp);
+    const sceneMeta = WORKSPACE_SCENES.find((s) => s.id === actions.scene);
+    labels.push(`מצב מרחב: ${sceneMeta ? sceneMeta.name : actions.scene}`);
+  }
+
+  if (actions.layoutPreset && !actions.scene) {
     const lp = computeSmartLayoutPatch(actions.layoutPreset, config, bounds);
     Object.assign(patch, lp);
     const presetMeta = LAYOUT_PRESETS.find((p) => p.id === lp.activeLayoutPreset);
     labels.push(`פריסה: ${presetMeta ? presetMeta.name : lp.activeLayoutPreset}`);
+  }
+
+  if (typeof actions.dimmer === 'number') {
+    const dVal = Math.max(0, Math.min(65, Math.round(actions.dimmer)));
+    patch.screenFilter = { ...(config.screenFilter || {}), dimmer: dVal };
+    labels.push(dVal > 0 ? `פילטר עמעום לילה: ${dVal}%` : 'כובה פילטר עמעום');
+  }
+
+  if (typeof actions.ambientSound === 'string' && ['off', 'lofi', 'rain', 'space'].includes(actions.ambientSound)) {
+    patch.widgets = deepMerge(patch.widgets || {}, { media: { ambientSound: actions.ambientSound } });
+    const sMap = { off: 'כובה סינתיסייזר', lofi: 'סאונד קלטת Lo-Fi', rain: 'סאונד גשם מרגיע', space: 'תדר חלל עמוק' };
+    labels.push(sMap[actions.ambientSound]);
+  }
+
+  if (Array.isArray(actions.addTasks) || actions.clearCompletedTasks) {
+    const currentItems = Array.isArray(config.widgets?.tasks?.items) ? [...config.widgets.tasks.items] : [];
+    let nextItems = actions.clearCompletedTasks ? currentItems.filter((i) => !i.done) : currentItems;
+    if (Array.isArray(actions.addTasks)) {
+      for (const rawTask of actions.addTasks) {
+        const txt = String(rawTask || '').trim();
+        if (txt) {
+          nextItems.unshift({
+            id: 't-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+            text: txt,
+            done: false,
+            priority: true
+          });
+          labels.push(`משימה נוספה: ${txt.slice(0, 26)}`);
+        }
+      }
+    }
+    patch.widgets = deepMerge(patch.widgets || {}, {
+      tasks: { enabled: true, items: nextItems.slice(0, 30) }
+    });
   }
 
   if (actions.accent || actions.accent2 || typeof actions.radiusPx === 'number') {
@@ -991,7 +1129,7 @@ async function executeAiActions(actions) {
 
   if (actions.widgets && typeof actions.widgets === 'object') {
     patch.widgets = deepMerge(patch.widgets || {}, {});
-    for (const wKey of ['clock', 'telemetry', 'media', 'focus']) {
+    for (const wKey of ['clock', 'telemetry', 'media', 'focus', 'tasks', 'quickhub']) {
       const spec = actions.widgets[wKey];
       if (spec && typeof spec === 'object') {
         const sub = {};
@@ -1057,6 +1195,31 @@ async function executeAiActions(actions) {
         lastTelemetry.masterMuted = !!res.masterMuted;
         broadcastTelemetry();
         labels.push(res.masterMuted ? 'שמע המחשב הושתק' : `עוצמת שמע: ${res.masterVolume}%`);
+      }
+    } catch (_) {}
+  }
+
+  if (typeof actions.launchApp === 'string' && actions.launchApp.trim()) {
+    const q = actions.launchApp.trim();
+    const ql = q.toLowerCase();
+    try {
+      if (ql.startsWith('http://') || ql.startsWith('https://')) {
+        await shell.openExternal(q);
+        labels.push(`נפתח בדפדפן: ${q}`);
+      } else if (ql === 'youtube' || ql === 'יוטיוב') {
+        await shell.openExternal('https://www.youtube.com');
+        labels.push('נפתח YouTube');
+      } else if (ql === 'github' || ql === 'גיטהאב') {
+        await shell.openExternal('https://github.com');
+        labels.push('נפתח GitHub');
+      } else {
+        const match =
+          scannedApps.find((a) => a.name.toLowerCase() === ql) ||
+          scannedApps.find((a) => a.name.toLowerCase().includes(ql));
+        if (match && match.launchPath) {
+          await shell.openPath(match.launchPath);
+          labels.push(`הופעלה אפליקציה: ${match.name}`);
+        }
       }
     } catch (_) {}
   }
@@ -1268,7 +1431,33 @@ function registerIpc() {
   ipcMain.handle('aura:ai-set-mode', (_e, mode) => setAiWindowMode(mode));
   ipcMain.handle('aura:get-layout-presets', () => LAYOUT_PRESETS);
   ipcMain.handle('aura:apply-layout-preset', (_e, presetId) => applySmartLayoutPreset(presetId, true));
+  ipcMain.handle('aura:get-scenes', () => WORKSPACE_SCENES);
+  ipcMain.handle('aura:apply-scene', (_e, sceneId) => applyWorkspaceScene(sceneId, true));
   ipcMain.handle('aura:ai-undo', () => undoLastAiAction());
+
+  // ==================== Smart Clipboard Vault ====================
+  ipcMain.handle('aura:clipboard-get', () => clipboardHistory);
+  ipcMain.handle('aura:clipboard-copy', (_e, text) => {
+    const val = String(text || '');
+    if (val) {
+      lastObservedClipText = val;
+      clipboard.writeText(val);
+    }
+    return { ok: true };
+  });
+  ipcMain.handle('aura:clipboard-pin', (_e, id) => {
+    clipboardHistory = clipboardHistory.map((c) => (c.id === id ? { ...c, pinned: !c.pinned } : c));
+    const pinned = clipboardHistory.filter((c) => c.pinned);
+    const unpinned = clipboardHistory.filter((c) => !c.pinned);
+    clipboardHistory = [...pinned, ...unpinned];
+    broadcastClipboard();
+    return clipboardHistory;
+  });
+  ipcMain.handle('aura:clipboard-clear', () => {
+    clipboardHistory = clipboardHistory.filter((c) => c.pinned);
+    broadcastClipboard();
+    return clipboardHistory;
+  });
 
   ipcMain.handle('aura:ai-set-on-top', (_e, onTop) => {
     const val = !!onTop;
@@ -1280,27 +1469,38 @@ function registerIpc() {
     return { alwaysOnTop: val };
   });
 
-  ipcMain.handle('aura:ai-get-settings', () => {
-    const secrets = loadAiSecrets();
-    return {
-      provider: config.ai?.provider || 'pollinations',
-      alwaysOnTop: config.ai?.alwaysOnTop !== false,
-      hasGeminiKey: !!(secrets.geminiKey && secrets.geminiKey.trim()),
-      hasGroqKey: !!(secrets.groqKey && secrets.groqKey.trim()),
-      hasOpenrouterKey: !!(secrets.openrouterKey && secrets.openrouterKey.trim())
-    };
-  });
+  ipcMain.handle('aura:ai-get-settings', () => buildAiSettingsPayload());
 
   ipcMain.handle('aura:ai-save-settings', (_e, payload) => {
     if (!payload || typeof payload !== 'object') return { ok: false };
-    if (payload.provider) {
-      config.ai = { ...(config.ai || {}), provider: payload.provider };
+    const aiPatch = { ...(config.ai || {}) };
+    let changedConfig = false;
+    if (typeof payload.provider === 'string') {
+      aiPatch.provider = payload.provider;
+      changedConfig = true;
+    }
+    if (typeof payload.customModel === 'string') {
+      aiPatch.customModel = payload.customModel.trim();
+      changedConfig = true;
+    }
+    if (typeof payload.customBaseUrl === 'string') {
+      aiPatch.customBaseUrl = payload.customBaseUrl.trim();
+      changedConfig = true;
+    }
+    if (changedConfig) {
+      config.ai = aiPatch;
       saveConfig();
     }
     const secretPatch = {};
     if (typeof payload.geminiKey === 'string') {
       secretPatch.geminiKey = payload.geminiKey.trim();
       cachedGeminiModel = null;
+    }
+    if (typeof payload.openaiKey === 'string') {
+      secretPatch.openaiKey = payload.openaiKey.trim();
+    }
+    if (typeof payload.anthropicKey === 'string') {
+      secretPatch.anthropicKey = payload.anthropicKey.trim();
     }
     if (typeof payload.groqKey === 'string') {
       secretPatch.groqKey = payload.groqKey.trim();
@@ -1313,15 +1513,58 @@ function registerIpc() {
     if (Object.keys(secretPatch).length > 0) {
       saveAiSecrets(secretPatch);
     }
+    broadcastAiSettings();
     broadcastState();
-    const updated = loadAiSecrets();
     return {
       ok: true,
-      provider: config.ai?.provider || 'pollinations',
-      hasGeminiKey: !!(updated.geminiKey && updated.geminiKey.trim()),
-      hasGroqKey: !!(updated.groqKey && updated.groqKey.trim()),
-      hasOpenrouterKey: !!(updated.openrouterKey && updated.openrouterKey.trim())
+      ...buildAiSettingsPayload()
     };
+  });
+
+  ipcMain.handle('aura:ai-test-key', async (_e, payload) => {
+    try {
+      if (payload && typeof payload === 'object') {
+        const aiPatch = { ...(config.ai || {}) };
+        if (typeof payload.provider === 'string') aiPatch.provider = payload.provider;
+        if (typeof payload.customModel === 'string') aiPatch.customModel = payload.customModel.trim();
+        if (typeof payload.customBaseUrl === 'string') aiPatch.customBaseUrl = payload.customBaseUrl.trim();
+        config.ai = aiPatch;
+        saveConfig();
+        const sp = {};
+        for (const k of ['geminiKey', 'openaiKey', 'anthropicKey', 'groqKey', 'openrouterKey']) {
+          if (typeof payload[k] === 'string' && payload[k].trim()) {
+            sp[k] = payload[k].trim();
+          }
+        }
+        if (Object.keys(sp).length > 0) {
+          saveAiSecrets(sp);
+          cachedGeminiModel = null;
+          cachedGroqModel = null;
+          cachedOpenRouterFreeModel = null;
+        }
+        broadcastAiSettings();
+        broadcastState();
+      }
+      const res = await queryProviderDirect(
+        config.ai?.provider || 'pollinations',
+        loadAiSecrets(),
+        'ענה במילה אחת בעברית בלבד: מחובר',
+        [{ role: 'user', content: 'בדיקת חיבור מפתח API' }],
+        AbortSignal.timeout(12000)
+      );
+      return {
+        ok: true,
+        modelLabel: res.modelLabel,
+        sample: (res.replyText || 'מחובר').slice(0, 60),
+        settings: buildAiSettingsPayload()
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err && err.message ? err.message : 'בדיקת המפתח נכשלה',
+        settings: buildAiSettingsPayload()
+      };
+    }
   });
 
   ipcMain.on('aura:ai-abort', (_e, reqId) => {
@@ -1405,7 +1648,7 @@ function registerIpc() {
     if (target && !target.isDestroyed()) {
       if (ignore) target.setIgnoreMouseEvents(true, { forward: true });
       else target.setIgnoreMouseEvents(false);
-      applyOverlayWindowStyle(target, windowName !== 'desktop');
+      applyOverlayWindowStyle(target, false);
     }
   });
 }
@@ -1493,6 +1736,179 @@ async function emitSmoothText(sender, reqId, fullText, modelLabel, signal, extra
   }
 }
 
+async function queryProviderDirect(provider, secrets, systemPrompt, cleanHistory, signal) {
+  let replyText = '';
+  let modelLabel = 'Aura Free Cloud';
+  const customModel = (config.ai?.customModel || '').trim();
+  const customBaseUrl = (config.ai?.customBaseUrl || '').trim().replace(/\/+$/, '');
+
+  if (provider === 'gemini') {
+    const apiKey = (secrets.geminiKey || '').trim();
+    if (!apiKey) throw new Error('הזן מפתח Google Gemini API בשדה המפתח או עבור ל-Aura Free Cloud');
+    const modelPath = customModel
+      ? (customModel.startsWith('models/') ? customModel : `models/${customModel}`)
+      : await discoverGeminiFlashModel(apiKey, signal);
+    modelLabel = `Gemini • ${modelPath.replace('models/', '')}`;
+    const contents = cleanHistory.map((m) => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: m.content }]
+    }));
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/${modelPath}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents,
+          generationConfig: { temperature: 0.7, maxOutputTokens: 1400 }
+        }),
+        signal
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error?.message || `שגיאת Gemini (${res.status})`);
+    replyText =
+      data.candidates?.[0]?.content?.parts
+        ?.map((p) => p.text || '')
+        .join('')
+        .trim() || '';
+  } else if (provider === 'openai') {
+    const apiKey = (secrets.openaiKey || '').trim();
+    if (!apiKey) throw new Error('הזן מפתח OpenAI API (sk-...) בשדה המפתח או עבור ל-Aura Free Cloud');
+    const modelId = customModel || 'gpt-4o-mini';
+    modelLabel = `OpenAI • ${modelId}`;
+    const endpoint = customBaseUrl ? `${customBaseUrl}/chat/completions` : 'https://api.openai.com/v1/chat/completions';
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model: modelId,
+        messages: [{ role: 'system', content: systemPrompt }, ...cleanHistory],
+        temperature: 0.7,
+        max_tokens: 1400
+      }),
+      signal
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error?.message || `שגיאת OpenAI (${res.status})`);
+    replyText = (data.choices?.[0]?.message?.content || '').trim();
+  } else if (provider === 'anthropic') {
+    const apiKey = (secrets.anthropicKey || '').trim();
+    if (!apiKey) throw new Error('הזן מפתח Anthropic Claude API (sk-ant-...) בשדה המפתח או עבור ל-Aura Free Cloud');
+    const modelId = customModel || 'claude-3-7-sonnet-latest';
+    modelLabel = `Claude • ${modelId}`;
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01'
+      },
+      body: JSON.stringify({
+        model: modelId,
+        max_tokens: 1400,
+        system: systemPrompt,
+        messages: cleanHistory
+      }),
+      signal
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error?.message || `שגיאת Claude (${res.status})`);
+    replyText =
+      (Array.isArray(data.content) ? data.content.map((c) => c.text || '').join('') : '').trim();
+  } else if (provider === 'groq') {
+    const apiKey = (secrets.groqKey || '').trim();
+    if (!apiKey) throw new Error('הזן מפתח Groq API (gsk_...) בשדה המפתח או עבור ל-Aura Free Cloud');
+    const modelId = customModel || (await discoverGroqModel(apiKey, signal));
+    modelLabel = `Groq • ${modelId}`;
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model: modelId,
+        messages: [{ role: 'system', content: systemPrompt }, ...cleanHistory],
+        temperature: 0.7,
+        max_tokens: 1400
+      }),
+      signal
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error?.message || `שגיאת Groq (${res.status})`);
+    replyText = (data.choices?.[0]?.message?.content || '').trim();
+  } else if (provider === 'openrouter') {
+    const apiKey = (secrets.openrouterKey || '').trim();
+    if (!apiKey && !customBaseUrl) {
+      throw new Error('הזן מפתח OpenRouter API או Custom Endpoint בשדה ההגדרות');
+    }
+    const modelId = customModel || (await discoverOpenRouterFreeModel(signal));
+    const endpoint = customBaseUrl ? `${customBaseUrl}/chat/completions` : 'https://openrouter.ai/api/v1/chat/completions';
+    modelLabel = customBaseUrl ? `Custom • ${modelId}` : `OpenRouter • ${modelId}`;
+    const headers = {
+      'Content-Type': 'application/json',
+      'HTTP-Referer': 'https://aura-os.local',
+      'X-Title': 'Aura OS 2.5'
+    };
+    if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model: modelId,
+        messages: [{ role: 'system', content: systemPrompt }, ...cleanHistory],
+        max_tokens: 1400
+      }),
+      signal
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error?.message || `שגיאת שרת API (${res.status})`);
+    replyText = (data.choices?.[0]?.message?.content || '').trim();
+  } else {
+    // Default: Instant Zero-Key Free Cloud AI (Pollinations OpenAI-compatible anonymous cloud)
+    const candidateModels = ['openai', 'mistral'];
+    let lastErr = null;
+    for (const mdl of candidateModels) {
+      try {
+        const res = await fetch('https://text.pollinations.ai/openai', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: mdl,
+            messages: [{ role: 'system', content: systemPrompt }, ...cleanHistory],
+            temperature: 0.7
+          }),
+          signal
+        });
+        if (!res.ok) {
+          lastErr = new Error(`שרת הענן החזיר קוד ${res.status}`);
+          continue;
+        }
+        const raw = await res.text();
+        try {
+          const parsed = JSON.parse(raw);
+          replyText = (parsed.choices?.[0]?.message?.content || '').trim();
+          if (parsed.model) modelLabel = `Free Cloud • ${parsed.model}`;
+        } catch (_) {
+          replyText = raw.trim();
+        }
+        if (replyText) break;
+      } catch (err) {
+        if (signal && signal.aborted) throw err;
+        lastErr = err;
+      }
+    }
+    if (!replyText && lastErr) throw lastErr;
+  }
+
+  return { replyText, modelLabel };
+}
+
 async function handleCloudAiChat(sender, { reqId, messages }) {
   const id = reqId || 'ai-' + Date.now();
   const abortCtrl = new AbortController();
@@ -1514,121 +1930,13 @@ async function handleCloudAiChat(sender, { reqId, messages }) {
   const lastUserMsg = [...cleanHistory].reverse().find((m) => m.role === 'user')?.content || '';
 
   try {
-    let replyText = '';
-    let modelLabel = 'Aura Free Cloud';
-
-    if (provider === 'gemini') {
-      const apiKey = (secrets.geminiKey || '').trim();
-      if (!apiKey) throw new Error('בחר ב-"Aura Free Cloud (ללא מפתח)" או הזן מפתח Gemini חינמי בהגדרות');
-      const modelPath = await discoverGeminiFlashModel(apiKey, abortCtrl.signal);
-      modelLabel = modelPath.replace('models/', '');
-      const contents = cleanHistory.map((m) => ({
-        role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: m.content }]
-      }));
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/${modelPath}:generateContent?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents,
-            generationConfig: { temperature: 0.7, maxOutputTokens: 1200 }
-          }),
-          signal: abortCtrl.signal
-        }
-      );
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error?.message || `שגיאת Gemini (${res.status})`);
-      }
-      replyText =
-        data.candidates?.[0]?.content?.parts
-          ?.map((p) => p.text || '')
-          .join('')
-          .trim() || '';
-    } else if (provider === 'groq') {
-      const apiKey = (secrets.groqKey || '').trim();
-      if (!apiKey) throw new Error('בחר ב-"Aura Free Cloud (ללא מפתח)" או הזן מפתח Groq חינמי בהגדרות');
-      const modelId = await discoverGroqModel(apiKey, abortCtrl.signal);
-      modelLabel = `Groq • ${modelId}`;
-      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`
-        },
-        body: JSON.stringify({
-          model: modelId,
-          messages: [{ role: 'system', content: systemPrompt }, ...cleanHistory],
-          temperature: 0.7,
-          max_tokens: 1200
-        }),
-        signal: abortCtrl.signal
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error?.message || `שגיאת Groq (${res.status})`);
-      replyText = (data.choices?.[0]?.message?.content || '').trim();
-    } else if (provider === 'openrouter') {
-      const apiKey = (secrets.openrouterKey || '').trim();
-      if (!apiKey) throw new Error('בחר ב-"Aura Free Cloud (ללא מפתח)" או הזן מפתח OpenRouter חינמי בהגדרות');
-      const modelId = await discoverOpenRouterFreeModel(abortCtrl.signal);
-      modelLabel = `OpenRouter • Free`;
-      const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-          'HTTP-Referer': 'https://aura-os.local',
-          'X-Title': 'Aura OS 2.0'
-        },
-        body: JSON.stringify({
-          model: modelId,
-          messages: [{ role: 'system', content: systemPrompt }, ...cleanHistory],
-          max_tokens: 1200
-        }),
-        signal: abortCtrl.signal
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error?.message || `שגיאת OpenRouter (${res.status})`);
-      replyText = (data.choices?.[0]?.message?.content || '').trim();
-    } else {
-      // Default: Instant Zero-Key Free Cloud AI (Pollinations OpenAI-compatible anonymous cloud)
-      const candidateModels = ['openai', 'mistral'];
-      let lastErr = null;
-      for (const mdl of candidateModels) {
-        try {
-          const res = await fetch('https://text.pollinations.ai/openai', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              model: mdl,
-              messages: [{ role: 'system', content: systemPrompt }, ...cleanHistory],
-              temperature: 0.7
-            }),
-            signal: abortCtrl.signal
-          });
-          if (!res.ok) {
-            lastErr = new Error(`שרת הענן החזיר קוד ${res.status}`);
-            continue;
-          }
-          const raw = await res.text();
-          try {
-            const parsed = JSON.parse(raw);
-            replyText = (parsed.choices?.[0]?.message?.content || '').trim();
-            if (parsed.model) modelLabel = `Free Cloud • ${parsed.model}`;
-          } catch (_) {
-            replyText = raw.trim();
-          }
-          if (replyText) break;
-        } catch (err) {
-          if (abortCtrl.signal.aborted) throw err;
-          lastErr = err;
-        }
-      }
-      if (!replyText && lastErr) throw lastErr;
-    }
+    const { replyText, modelLabel } = await queryProviderDirect(
+      provider,
+      secrets,
+      systemPrompt,
+      cleanHistory,
+      abortCtrl.signal
+    );
 
     if (!replyText) {
       throw new Error('לא התקבלה תשובה מהענן. נסה שוב בעוד רגע.');
@@ -1728,7 +2036,7 @@ app.whenReady().then(async () => {
     if (typeof prevNative === 'boolean') {
       config.desktop.nativeIconsVisible = prevNative;
     }
-    config.layoutVersion = 4;
+    config.layoutVersion = 5;
     saveConfig();
   }
 
@@ -1782,6 +2090,8 @@ app.whenReady().then(async () => {
   });
 
   telemetryTimer = setInterval(pollTelemetry, 1500);
+  pollClipboard();
+  clipboardTimer = setInterval(pollClipboard, 1200);
 
   if (isVerifyMode) {
     const outArg = process.argv.find((a) => a.startsWith('--verify-out='));
@@ -1833,8 +2143,8 @@ app.whenReady().then(async () => {
       // 3. Stress-test real user interaction: setIgnoreMouseEvents(false) + focus() + Win32 WM_NCACTIVATE
       for (const [w, noAct] of [
         [desktopWindow, false],
-        [capsuleWindow, true],
-        [dockWindow, true]
+        [capsuleWindow, false],
+        [dockWindow, false]
       ]) {
         if (w && !w.isDestroyed()) {
           w.setIgnoreMouseEvents(false);
@@ -1847,8 +2157,8 @@ app.whenReady().then(async () => {
       await new Promise((r) => setTimeout(r, 120));
 
       const deskStyle = await applyOverlayWindowStyle(desktopWindow, false, true);
-      const capStyle = await applyOverlayWindowStyle(capsuleWindow, true, true);
-      const dockStyle = await applyOverlayWindowStyle(dockWindow, true, true);
+      const capStyle = await applyOverlayWindowStyle(capsuleWindow, false, true);
+      const dockStyle = await applyOverlayWindowStyle(dockWindow, false, true);
       const aiStyle = await applyOverlayWindowStyle(aiWindow, false, true);
 
       for (const w of [desktopWindow, capsuleWindow, dockWindow]) {
@@ -1954,6 +2264,7 @@ app.whenReady().then(async () => {
 app.on('will-quit', () => {
   isQuitting = true;
   if (telemetryTimer) clearInterval(telemetryTimer);
+  if (clipboardTimer) clearInterval(clipboardTimer);
   globalShortcut.unregisterAll();
   if (nativeBridge) nativeBridge.stop();
 });

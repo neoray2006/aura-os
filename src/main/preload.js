@@ -24,11 +24,20 @@ contextBridge.exposeInMainWorld('aura', {
   setAiAlwaysOnTop: (onTop) => ipcRenderer.invoke('aura:ai-set-on-top', onTop),
   getAiSettings: () => ipcRenderer.invoke('aura:ai-get-settings'),
   saveAiSettings: (settings) => ipcRenderer.invoke('aura:ai-save-settings', settings),
+  testAiConnection: (settings) => ipcRenderer.invoke('aura:ai-test-key', settings),
   sendAiChat: (payload) => ipcRenderer.invoke('aura:ai-chat', payload),
   abortAiChat: (reqId) => ipcRenderer.send('aura:ai-abort', reqId),
   getLayoutPresets: () => ipcRenderer.invoke('aura:get-layout-presets'),
   applyLayoutPreset: (presetId) => ipcRenderer.invoke('aura:apply-layout-preset', presetId),
+  getWorkspaceScenes: () => ipcRenderer.invoke('aura:get-scenes'),
+  applyWorkspaceScene: (sceneId) => ipcRenderer.invoke('aura:apply-scene', sceneId),
   undoAiAction: () => ipcRenderer.invoke('aura:ai-undo'),
+
+  // Smart Clipboard Vault
+  getClipboardHistory: () => ipcRenderer.invoke('aura:clipboard-get'),
+  copyClipboardItem: (text) => ipcRenderer.invoke('aura:clipboard-copy', text),
+  togglePinClipboardItem: (id) => ipcRenderer.invoke('aura:clipboard-pin', id),
+  clearClipboardHistory: () => ipcRenderer.invoke('aura:clipboard-clear'),
 
   rescanApps: () => ipcRenderer.invoke('aura:rescan-apps'),
   applyDesktopIconPack: (items) => ipcRenderer.invoke('aura:apply-icon-pack', items),
@@ -80,5 +89,15 @@ contextBridge.exposeInMainWorld('aura', {
     const handler = (_e, data) => cb(data);
     ipcRenderer.on('aura:ai-stream', handler);
     return () => ipcRenderer.removeListener('aura:ai-stream', handler);
+  },
+  onAiSettingsUpdate: (cb) => {
+    const handler = (_e, data) => cb(data);
+    ipcRenderer.on('aura:ai-settings-updated', handler);
+    return () => ipcRenderer.removeListener('aura:ai-settings-updated', handler);
+  },
+  onClipboardUpdate: (cb) => {
+    const handler = (_e, data) => cb(data);
+    ipcRenderer.on('aura:clipboard-updated', handler);
+    return () => ipcRenderer.removeListener('aura:clipboard-updated', handler);
   }
 });

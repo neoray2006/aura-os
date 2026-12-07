@@ -348,6 +348,7 @@ namespace AuraDesktop
         private static List<IntPtr> _desktopPinnedWindows = new List<IntPtr>();
         private static Dictionary<IntPtr, bool> _overlayGuardedWindows = new Dictionary<IntPtr, bool>();
         private static int _selfPid = Process.GetCurrentProcess().Id;
+        private static IntPtr _lastExternalFgHwnd = IntPtr.Zero;
 
         [STAThread]
         public static void Main(string[] args)
@@ -654,6 +655,7 @@ namespace AuraDesktop
                         GetWindowThreadProcessId(fg, out pid);
                         if (pid != 0 && pid != _selfPid && pid != (uint)electronPid)
                         {
+                            _lastExternalFgHwnd = fg;
                             try
                             {
                                 Process p = Process.GetProcessById((int)pid);
@@ -804,18 +806,22 @@ namespace AuraDesktop
             if (hwndVal != 0)
             {
                 IntPtr hWnd = new IntPtr(hwndVal);
+                IntPtr curFg = GetForegroundWindow();
                 if (IsIconic(hWnd))
                 {
                     ShowWindow(hWnd, SW_RESTORE);
                     SetForegroundWindow(hWnd);
+                    _lastExternalFgHwnd = hWnd;
                 }
-                else if (GetForegroundWindow() == hWnd)
+                else if (curFg == hWnd || _lastExternalFgHwnd == hWnd)
                 {
                     ShowWindow(hWnd, SW_MINIMIZE);
+                    if (_lastExternalFgHwnd == hWnd) _lastExternalFgHwnd = IntPtr.Zero;
                 }
                 else
                 {
                     SetForegroundWindow(hWnd);
+                    _lastExternalFgHwnd = hWnd;
                 }
             }
             return new Dictionary<string, object> { { "ok", true } };

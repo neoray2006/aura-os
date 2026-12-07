@@ -870,13 +870,13 @@
           </div>
         </section>
 
-        <!-- PANE AI: SPATIAL AI DIRECTOR & SMART LAYOUTS -->
+        <!-- PANE AI: SPATIAL AI DIRECTOR, API KEYS & SMART LAYOUTS -->
         <section id="pane-ai" class="view-pane">
           <div class="hero-head">
             <div>
-              <div class="hero-kicker mono-tag">AURA CLOUD AI // SPATIAL DIRECTOR</div>
-              <h1 class="hero-title">Aura AI וסידור מסך חכם</h1>
-              <p class="hero-sub">שליטה מלאה של AI בענן (100% חינם וללא מפתח) על סדר הווידג׳טים, ה-Stacks, הצבעים, אייקוני Windows ושורת המשימות.</p>
+              <div class="hero-kicker mono-tag">AURA AI // API ENGINE & SPATIAL DIRECTOR</div>
+              <h1 class="hero-title">Aura AI, מפתחות API וסידור חכם</h1>
+              <p class="hero-sub">עבוד בענן החינמי המובנה ללא מפתח או חבר מפתח API אישי משלך (Gemini, OpenAI, Claude, Groq, OpenRouter) לשליטה מלאה במסך.</p>
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-shrink:0;">
               <button id="studioAiUndoBtn" class="btn-subtle" style="display:none;"></button>
@@ -884,10 +884,72 @@
             </div>
           </div>
 
+          <!-- API KEY & MODEL ENGINE STUDIO PANEL -->
+          <div class="bento-panel aura-surface" style="margin-bottom:18px;">
+            <div class="panel-head">
+              <div class="panel-title" id="studioApiKeysTitle"></div>
+              <span id="studioActiveProviderChip" class="tag-chip">FREE CLOUD • ACTIVE</span>
+            </div>
+
+            <div class="pill-tabs" id="studioProviderTabs" style="margin-bottom:14px;flex-wrap:wrap;">
+              <button class="pill-tab active" data-sprov="pollinations">Aura Free Cloud (ללא מפתח)</button>
+              <button class="pill-tab" data-sprov="gemini">Google Gemini</button>
+              <button class="pill-tab" data-sprov="openai">OpenAI (GPT-4o)</button>
+              <button class="pill-tab" data-sprov="anthropic">Anthropic Claude</button>
+              <button class="pill-tab" data-sprov="groq">Groq Cloud</button>
+              <button class="pill-tab" data-sprov="openrouter">OpenRouter / Custom</button>
+            </div>
+
+            <div id="studioFreeCloudNotice" style="font-size:13px;color:var(--text-muted);line-height:1.5;">
+              מצב <b style="color:var(--text);">Aura Free Cloud</b> פעיל כעת — עובד ב-100% חינם בענן ללא צורך ברישום או מפתח API. לחיבור מפתח API פרטי משלך, בחר אחד מהספקים למעלה.
+            </div>
+
+            <div id="studioKeyEditor" style="display:none;flex-direction:column;gap:12px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                <span id="studioKeyStatusLabel" style="font-size:13px;font-weight:600;color:var(--text);">הזן מפתח API אישי:</span>
+                <div style="display:flex;gap:10px;align-items:center;">
+                  <button id="studioGetKeyLinkBtn" class="btn-subtle" style="padding:6px 12px;font-size:12px;">קבל מפתח API מהספק ↗</button>
+                  <button id="studioClearKeyBtn" class="btn-subtle" style="padding:6px 12px;font-size:12px;">מחק מפתח שמור</button>
+                </div>
+              </div>
+
+              <div style="display:flex;gap:8px;direction:ltr;">
+                <input
+                  type="password"
+                  id="studioApiKeyInput"
+                  class="ai-command-input"
+                  style="font-family:var(--font-mono);font-size:12.5px;"
+                  placeholder="Paste your API key here (sk-... / AIza... / gsk_...)"
+                />
+                <button id="studioToggleKeyEyeBtn" class="btn-subtle" style="padding:0 14px;flex-shrink:0;" title="הצג / הסתר מפתח">Show</button>
+              </div>
+
+              <div style="display:flex;gap:8px;direction:ltr;">
+                <input
+                  type="text"
+                  id="studioCustomModelInput"
+                  class="ai-command-input"
+                  style="flex:1;font-family:var(--font-mono);font-size:12px;"
+                  placeholder="Model ID (optional, e.g. gpt-4o)"
+                />
+                <input
+                  type="text"
+                  id="studioCustomUrlInput"
+                  class="ai-command-input"
+                  style="flex:1;font-family:var(--font-mono);font-size:12px;"
+                  placeholder="Custom Base URL (optional, OpenAI-compatible)"
+                />
+                <button id="studioSaveTestKeyBtn" class="btn-aura" style="padding:0 20px;white-space:nowrap;flex-shrink:0;direction:rtl;">שמור ובדוק מפתח</button>
+              </div>
+
+              <div id="studioKeyTestStatus" style="font-size:12.5px;font-weight:600;min-height:18px;color:#4ade80;"></div>
+            </div>
+          </div>
+
           <div class="bento-panel aura-surface">
             <div class="panel-head">
               <div class="panel-title" id="studioAiConsoleTitle"></div>
-              <span class="tag-chip">FREE CLOUD • ACTIVE</span>
+              <span class="mono-tag" style="color:var(--accent);">NATURAL LANGUAGE CONTROL</span>
             </div>
 
             <div class="ai-command-bar">
@@ -895,17 +957,17 @@
                 type="text"
                 id="studioAiInput"
                 class="ai-command-input"
-                placeholder="בקש מ-Aura AI לסדר ולעצב... (למשל: סדר את כל המסך נקי וסימטרי והסתר אייקוני Windows)"
+                placeholder="בקש מ-Aura AI לסדר, להוסיף משימה או להפעיל מצב... (למשל: הפעל מצב פוקוס עמוק והוסף משימה ללמוד)"
               />
               <button id="studioAiRunBtn" class="btn-aura" style="padding:12px 22px;flex-shrink:0;">בצע ב-AI</button>
             </div>
 
             <div class="ai-quick-row" id="studioAiQuickChips">
               <button class="pill-tab" data-aiprompt="תסדר לי את כל המסך בסימטריה נקייה ויוקרתית ותסתיר אייקוני Windows">סדר הכל בסימטריה נקייה</button>
-              <button class="pill-tab" data-aiprompt="תעשה פריסת זן מינימליסטית שקטה עם 80% מסך פנוי">פריסת זן מינימליסטית</button>
-              <button class="pill-tab" data-aiprompt="תרכז ותיישר את כל הווידג'טים וה-Stacks בצד ימין של המסך">רכז הכל בצד ימין</button>
-              <button class="pill-tab" data-aiprompt="תעביר לעולם עיצוב פלזמה קינטית ותדליק טפט חי">פלזמה קינטית + טפט חי</button>
-              <button class="pill-tab" data-aiprompt="תעביר למצב Aura מלא בלי שורת המשימות של Windows">הסתר שורת משימות (Aura מלא)</button>
+              <button class="pill-tab" data-aiprompt="תפעיל מצב פוקוס עמוק עם סאונד גשם מרגיע">מצב פוקוס עמוק + גשם</button>
+              <button class="pill-tab" data-aiprompt="תעביר למצב גיימינג וביצועים עם פלזמה OLED">מצב גיימינג וביצועים</button>
+              <button class="pill-tab" data-aiprompt="תוסיף משימה: לעבור על יעדי השבוע היום בערב">הוסף משימה חדשה ב-AI</button>
+              <button class="pill-tab" data-aiprompt="תעביר למצב קולנוע ולילה עם עמעום מסך נעים">מצב קולנוע ולילה</button>
             </div>
 
             <div id="studioAiResultCard" class="ai-result-card">
@@ -915,8 +977,14 @@
           </div>
 
           <div class="panel-head" style="margin:20px 2px 12px;">
+            <div class="panel-title" id="studioScenesTitle"></div>
+            <span class="mono-tag" style="color:var(--text-muted);direction:ltr;">1-CLICK WORKSPACE MODES</span>
+          </div>
+          <div id="studioScenesGrid" class="worlds-grid" style="margin-bottom:20px;"></div>
+
+          <div class="panel-head" style="margin:20px 2px 12px;">
             <div class="panel-title" id="studioLayoutsTitle"></div>
-            <span class="mono-tag" style="color:var(--text-muted);">DPI & COLLISION SOLVER</span>
+            <span class="mono-tag" style="color:var(--text-muted);direction:ltr;">DPI & COLLISION SOLVER</span>
           </div>
 
           <div id="aiLayoutsGrid" class="layouts-grid"></div>
@@ -1165,6 +1233,39 @@
                 <input type="checkbox" id="objFocusToggle" checked />
                 <span class="aura-switch-track"></span>
               </label>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">לוח משימות ויעדים אישי (Tasks & Daily Agenda)</div>
+                <div class="setting-sub">רשימת משימות חיה על המסך עם סרגל התקדמות ושליטה מלאה דרך Aura AI</div>
+              </div>
+              <label class="aura-switch">
+                <input type="checkbox" id="objTasksToggle" checked />
+                <span class="aura-switch-track"></span>
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">כספת לוח העתקות וכלים מהירים (Clipboard Vault & Quick OS Hub)</div>
+                <div class="setting-sub">שמירה חכמה של העתקות אחרונות, גזירת מסך, פילטר לילה ונעילת מחשב</div>
+              </div>
+              <label class="aura-switch">
+                <input type="checkbox" id="objQuickhubToggle" checked />
+                <span class="aura-switch-track"></span>
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">פילטר עמעום לילה ונוחות עיניים (OLED Night Dimmer)</div>
+                <div class="setting-sub">עמעום תוכנה חם ועדין לעבודה בלילה ללא סינוור</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:10px;">
+                <span id="dimmerPctLabel" class="mono-tag">0%</span>
+                <input type="range" id="screenDimmerRange" min="0" max="60" value="0" />
+              </div>
             </div>
           </div>
         </section>

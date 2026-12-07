@@ -43,7 +43,19 @@ window.AuraUI = (function () {
     chevronLeft: `<path d="M14.5 6.5L9 12l5.5 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`,
     layout: `<rect x="3.5" y="4" width="7.5" height="16" rx="2.2" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="4" width="7" height="7" rx="2.2" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="13.5" width="7" height="6.5" rx="2.2" stroke="currentColor" stroke-width="1.7"/>`,
     undo: `<path d="M9 7L4.5 11.5 9 16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 11.5h9.5a5 5 0 0 1 0 10H12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`,
-    expand: `<path d="M14.5 4.5h5v5M19.5 4.5L13.5 10.5M9.5 19.5h-5v-5M4.5 19.5l6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`
+    expand: `<path d="M14.5 4.5h5v5M19.5 4.5L13.5 10.5M9.5 19.5h-5v-5M4.5 19.5l6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`,
+    key: `<circle cx="8" cy="15" r="4.2" stroke="currentColor" stroke-width="1.7"/><path d="M11.2 11.8L19.5 3.5M16 7l2.5 2.5M18.5 4.5L21 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`,
+    eyeOff: `<path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A9.8 9.8 0 0 1 12 4.8c6 0 9.5 7.2 9.5 7.2a16.8 16.8 0 0 1-3.2 4.3M6.2 6.2A16.5 16.5 0 0 0 2.5 12s3.5 7.2 9.5 7.2a9.7 9.7 0 0 0 4.6-1.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`,
+    clipboard: `<rect x="5.5" y="4.5" width="13" height="16" rx="2.4" stroke="currentColor" stroke-width="1.7"/><path d="M9 4.5V3.6c0-.6.5-1.1 1.1-1.1h3.8c.6 0 1.1.5 1.1 1.1v.9M8.5 10h7M8.5 14h4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>`,
+    listCheck: `<path d="M4 7l2 2 3.5-3.5M4 14.5l2 2 3.5-3.5M12.5 7.5h7.5M12.5 15h7.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`,
+    gamepad: `<rect x="2.5" y="6.5" width="19" height="11" rx="4.5" stroke="currentColor" stroke-width="1.7"/><path d="M7.5 10v4M5.5 12h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="15.5" cy="11" r="1" fill="currentColor"/><circle cx="17.8" cy="13" r="1" fill="currentColor"/>`,
+    film: `<rect x="3" y="4.5" width="18" height="15" rx="2.8" stroke="currentColor" stroke-width="1.7"/><path d="M7.5 4.5v15M16.5 4.5v15M3 9.5h4.5M16.5 9.5H21M3 14.5h4.5M16.5 14.5H21" stroke="currentColor" stroke-width="1.6"/>`,
+    camera: `<path d="M3.5 8.5A2.2 2.2 0 0 1 5.7 6.3h2.1l1.4-2h5.6l1.4 2h2.1a2.2 2.2 0 0 1 2.2 2.2v8.8a2.2 2.2 0 0 1-2.2 2.2H5.7a2.2 2.2 0 0 1-2.2-2.2V8.5z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12.7" r="3.3" stroke="currentColor" stroke-width="1.7"/>`,
+    lock: `<rect x="5" y="10.5" width="14" height="10" rx="2.5" stroke="currentColor" stroke-width="1.7"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>`,
+    star: `<path d="M12 3.2l2.6 5.4 6 .8-4.3 4.2 1 5.9L12 16.7l-5.3 2.8 1-5.9L3.4 9.4l6-.8L12 3.2z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>`,
+    globe: `<circle cx="12" cy="12" r="8.8" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 12h17M12 3.2c2.4 2.4 3.7 5.5 3.7 8.8s-1.3 6.4-3.7 8.8c-2.4-2.4-3.7-5.5-3.7-8.8S9.6 5.6 12 3.2z" stroke="currentColor" stroke-width="1.6"/>`,
+    zap: `<path d="M13 2.8L4.8 13.2h6.4L10.4 21.2l8.8-10.8h-6.4L13 2.8z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>`,
+    brightness: `<circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-width="1.7"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>`
   };
 
   function icon(name, size = 17, extraClass = '') {

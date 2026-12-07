@@ -27,7 +27,9 @@
   document.getElementById('customPanelTitle').innerHTML = `${window.AuraUI.icon('orb', 17)} <span>כיול חומרי ותאורה אישי</span>`;
   document.getElementById('capsuleTitle').innerHTML = `${window.AuraUI.icon('capsule', 18)} <span>הקפסולה הדינמית בראש המסך (Aura Capsule)</span>`;
   document.getElementById('dockTitle').innerHTML = `${window.AuraUI.icon('dock', 18)} <span>הדוק המרחבי החי (Spatial Dock)</span>`;
-  document.getElementById('studioAiConsoleTitle').innerHTML = `${window.AuraUI.icon('sparkle', 18)} <span>פקודת עיצוב וסידור חופשית ל-AI</span>`;
+  document.getElementById('studioAiConsoleTitle').innerHTML = `${window.AuraUI.icon('sparkle', 18)} <span>פקודת עיצוב, משימות וסידור חופשית ל-AI</span>`;
+  document.getElementById('studioApiKeysTitle').innerHTML = `${window.AuraUI.icon('key', 18)} <span>מנוע AI, ספקי ענן והזנת מפתח API אישי</span>`;
+  document.getElementById('studioScenesTitle').innerHTML = `${window.AuraUI.icon('zap', 18)} <span>מצבי מרחב חכמים (Smart Workspace Scenes)</span>`;
   document.getElementById('studioLayoutsTitle').innerHTML = `${window.AuraUI.icon('layout', 18)} <span>תבניות אדריכלות מרחביות בלחיצה אחת</span>`;
   document.getElementById('studioOpenAiFloatBtn').innerHTML = `${window.AuraUI.icon('sparkle', 15)} <span>פתח חלון AI צף (Alt+A)</span>`;
   document.getElementById('studioAiUndoBtn').innerHTML = `${window.AuraUI.icon('undo', 14)} <span>בטל שינוי אחרון</span>`;
@@ -336,6 +338,15 @@
     window.aura.updateConfig({ widgets: { media: { enabled: e.target.checked } } });
   document.getElementById('objFocusToggle').onchange = (e) =>
     window.aura.updateConfig({ widgets: { focus: { enabled: e.target.checked } } });
+  document.getElementById('objTasksToggle').onchange = (e) =>
+    window.aura.updateConfig({ widgets: { tasks: { enabled: e.target.checked } } });
+  document.getElementById('objQuickhubToggle').onchange = (e) =>
+    window.aura.updateConfig({ widgets: { quickhub: { enabled: e.target.checked } } });
+  document.getElementById('screenDimmerRange').oninput = (e) => {
+    const val = Number(e.target.value);
+    document.getElementById('dimmerPctLabel').textContent = `${val}%`;
+    window.aura.updateConfig({ screenFilter: { dimmer: val } });
+  };
 
   let nameTimer = null;
   document.getElementById('userNameField').addEventListener('input', (e) => {
@@ -447,6 +458,157 @@
     });
   }
 
+  // ==================== Studio API Key Manager & Smart Scenes ====================
+  const STUDIO_PROV_META = {
+    pollinations: { label: 'FREE CLOUD • ACTIVE', url: '', keyField: '', hasProp: '', modelHint: '' },
+    gemini: { label: 'GOOGLE GEMINI • API', url: 'https://aistudio.google.com/apikey', keyField: 'geminiKey', hasProp: 'hasGeminiKey', modelHint: 'Model ID (e.g. gemini-2.5-flash)' },
+    openai: { label: 'OPENAI • API', url: 'https://platform.openai.com/api-keys', keyField: 'openaiKey', hasProp: 'hasOpenaiKey', modelHint: 'Model ID (default: gpt-4o-mini or gpt-4o)' },
+    anthropic: { label: 'ANTHROPIC CLAUDE • API', url: 'https://console.anthropic.com/settings/keys', keyField: 'anthropicKey', hasProp: 'hasAnthropicKey', modelHint: 'Model ID (claude-3-7-sonnet-latest)' },
+    groq: { label: 'GROQ CLOUD • API', url: 'https://console.groq.com/keys', keyField: 'groqKey', hasProp: 'hasGroqKey', modelHint: 'Model ID (llama-3.3-70b-versatile)' },
+    openrouter: { label: 'OPENROUTER / CUSTOM • API', url: 'https://openrouter.ai/keys', keyField: 'openrouterKey', hasProp: 'hasOpenrouterKey', modelHint: 'Model ID (e.g. openai/gpt-4o or :free)' }
+  };
+
+  let studioAiSettings = { provider: 'pollinations', customModel: '', customBaseUrl: '', maskedKeys: {} };
+
+  function syncStudioApiPanel(s) {
+    if (s) studioAiSettings = { ...studioAiSettings, ...s };
+    const prov = studioAiSettings.provider || 'pollinations';
+    const meta = STUDIO_PROV_META[prov] || STUDIO_PROV_META.pollinations;
+    const hasKey = meta.hasProp ? !!studioAiSettings[meta.hasProp] : false;
+    const masked = (studioAiSettings.maskedKeys && studioAiSettings.maskedKeys[prov]) || '';
+
+    document.getElementById('studioActiveProviderChip').textContent =
+      prov === 'pollinations'
+        ? 'FREE CLOUD • ACTIVE'
+        : hasKey
+          ? `${meta.label} • CONNECTED`
+          : `${meta.label} • KEY NEEDED`;
+
+    document.querySelectorAll('#studioProviderTabs .pill-tab').forEach((b) => {
+      b.classList.toggle('active', b.dataset.sprov === prov);
+    });
+
+    const freeNotice = document.getElementById('studioFreeCloudNotice');
+    const editor = document.getElementById('studioKeyEditor');
+    if (prov === 'pollinations') {
+      freeNotice.style.display = 'block';
+      editor.style.display = 'none';
+    } else {
+      freeNotice.style.display = 'none';
+      editor.style.display = 'flex';
+      document.getElementById('studioKeyStatusLabel').textContent = hasKey
+        ? `מפתח שמור ומחובר (${masked}) — הדבק חדש אם תרצה להחליף:`
+        : `הזן מפתח API עבור ${prov.toUpperCase()}:`;
+      const keyInp = document.getElementById('studioApiKeyInput');
+      keyInp.placeholder = hasKey ? `${masked} (Saved on device)` : 'Paste API Key (sk-... / AIza... / gsk_...)';
+      const mdlInp = document.getElementById('studioCustomModelInput');
+      mdlInp.placeholder = meta.modelHint || 'Model ID (optional)';
+      if (document.activeElement !== mdlInp) mdlInp.value = studioAiSettings.customModel || '';
+      const urlInp = document.getElementById('studioCustomUrlInput');
+      if (document.activeElement !== urlInp) urlInp.value = studioAiSettings.customBaseUrl || '';
+      urlInp.style.display = prov === 'openrouter' || prov === 'openai' ? 'block' : 'none';
+    }
+  }
+
+  document.querySelectorAll('#studioProviderTabs .pill-tab').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      window.AuraUI.sfx.tap();
+      const prov = btn.dataset.sprov;
+      document.getElementById('studioKeyTestStatus').textContent = '';
+      const res = await window.aura.saveAiSettings({ provider: prov });
+      syncStudioApiPanel(res);
+      if (prov === 'pollinations') notify('הופעל Aura Free Cloud (חינם ללא מפתח)');
+    });
+  });
+
+  document.getElementById('studioGetKeyLinkBtn').addEventListener('click', () => {
+    const url = STUDIO_PROV_META[studioAiSettings.provider]?.url;
+    if (url) window.aura.openExternalUrl(url);
+  });
+
+  document.getElementById('studioToggleKeyEyeBtn').addEventListener('click', () => {
+    const inp = document.getElementById('studioApiKeyInput');
+    const isPw = inp.type === 'password';
+    inp.type = isPw ? 'text' : 'password';
+    document.getElementById('studioToggleKeyEyeBtn').textContent = isPw ? 'Hide' : 'Show';
+  });
+
+  document.getElementById('studioClearKeyBtn').addEventListener('click', async () => {
+    const meta = STUDIO_PROV_META[studioAiSettings.provider];
+    if (!meta || !meta.keyField) return;
+    window.AuraUI.sfx.tap();
+    const res = await window.aura.saveAiSettings({ [meta.keyField]: '' });
+    document.getElementById('studioApiKeyInput').value = '';
+    document.getElementById('studioKeyTestStatus').style.color = '#94a3b8';
+    document.getElementById('studioKeyTestStatus').textContent = 'המפתח נמחק מהמכשיר.';
+    syncStudioApiPanel(res);
+    notify('מפתח ה-API נמחק');
+  });
+
+  document.getElementById('studioSaveTestKeyBtn').addEventListener('click', async () => {
+    const meta = STUDIO_PROV_META[studioAiSettings.provider];
+    if (!meta) return;
+    window.AuraUI.sfx.tap();
+    const rawKey = document.getElementById('studioApiKeyInput').value.trim();
+    const customModel = document.getElementById('studioCustomModelInput').value.trim();
+    const customBaseUrl = document.getElementById('studioCustomUrlInput').value.trim();
+
+    const patch = { provider: studioAiSettings.provider, customModel, customBaseUrl };
+    if (rawKey && meta.keyField) patch[meta.keyField] = rawKey;
+
+    const btn = document.getElementById('studioSaveTestKeyBtn');
+    const statusEl = document.getElementById('studioKeyTestStatus');
+    btn.textContent = 'בודק חיבור...';
+    statusEl.style.color = 'var(--text-muted)';
+    statusEl.textContent = 'שומר הגדרות ומבצע בדיקת חיבור מול שרת ה-AI...';
+
+    const testRes = await window.aura.testAiConnection(patch);
+    btn.textContent = 'שמור ובדוק מפתח';
+    document.getElementById('studioApiKeyInput').value = '';
+    if (testRes && testRes.settings) syncStudioApiPanel(testRes.settings);
+
+    if (testRes && testRes.ok) {
+      window.AuraUI.sfx.world();
+      statusEl.style.color = '#4ade80';
+      statusEl.textContent = `החיבור הצליח! מודל פעיל: ${testRes.modelLabel}`;
+      notify(`מפתח ה-API נשמר ואומת (${testRes.modelLabel})`);
+    } else {
+      statusEl.style.color = '#f87171';
+      statusEl.textContent = testRes?.error || 'המפתח נשמר אך בדיקת החיבור נכשלה — ודא שהמפתח תקין.';
+    }
+  });
+
+  function renderWorkspaceScenes() {
+    if (!state) return;
+    const grid = document.getElementById('studioScenesGrid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    const scenes = state.workspaceScenes || [];
+    const activeScene = state.config?.activeScene || 'creator_full';
+
+    scenes.forEach((sc) => {
+      const card = document.createElement('div');
+      card.className = 'world-card aura-surface' + (activeScene === sc.id ? ' selected' : '');
+      card.style.padding = '16px 18px';
+      card.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span style="color:var(--accent);display:inline-flex;">${window.AuraUI.icon(sc.icon || 'zap', 20)}</span>
+            <span class="world-title">${escapeHtml(sc.name)}</span>
+          </div>
+          <span class="tag-chip" style="font-size:9.5px;">${escapeHtml(sc.tag)}</span>
+        </div>
+        <div class="world-desc">${escapeHtml(sc.desc)}</div>
+      `;
+      card.addEventListener('click', async () => {
+        window.AuraUI.sfx.world();
+        await window.aura.applyWorkspaceScene(sc.id);
+        notify(`הופעל מצב מרחב: "${sc.name}"`);
+      });
+      grid.appendChild(card);
+    });
+  }
+
   let studioAiBusy = false;
   const studioAiInput = document.getElementById('studioAiInput');
   const studioAiRunBtn = document.getElementById('studioAiRunBtn');
@@ -543,9 +705,11 @@
     state = st;
     window.AuraUI.applyThemeVars(st.effectiveTheme, st.config);
     renderWorlds();
+    renderWorkspaceScenes();
     renderAiLayouts();
     renderDockPins();
     renderIconGallery();
+    if (st.aiSettings) syncStudioApiPanel(st.aiSettings);
 
     const undoEl = document.getElementById('studioAiUndoBtn');
     if (undoEl) undoEl.style.display = st.canUndoAi ? 'inline-flex' : 'none';
@@ -584,6 +748,11 @@
     document.getElementById('objTelToggle').checked = !!cfg.widgets.telemetry.enabled;
     document.getElementById('objMediaToggle').checked = !!cfg.widgets.media.enabled;
     document.getElementById('objFocusToggle').checked = !!cfg.widgets.focus.enabled;
+    document.getElementById('objTasksToggle').checked = cfg.widgets.tasks?.enabled !== false;
+    document.getElementById('objQuickhubToggle').checked = cfg.widgets.quickhub?.enabled !== false;
+    const dimVal = cfg.screenFilter?.dimmer || 0;
+    document.getElementById('screenDimmerRange').value = dimVal;
+    document.getElementById('dimmerPctLabel').textContent = `${dimVal}%`;
 
     const nameEl = document.getElementById('userNameField');
     if (document.activeElement !== nameEl) nameEl.value = cfg.widgets.clock.greetingName || '';
@@ -622,6 +791,7 @@
     audioPeak = p || 0;
   });
   window.aura.onStateUpdate((st) => syncState(st));
+  window.aura.onAiSettingsUpdate((s) => syncStudioApiPanel(s));
   window.aura.onTelemetry((tel) => updateRailTelemetry(tel));
 
   window.aura.getState().then((st) => syncState(st));
