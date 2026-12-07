@@ -15,7 +15,7 @@
     .palette-stage {
       width: 100%;
       height: 100%;
-      padding: 16px;
+      padding: 64px 16px 16px;
       display: flex;
       flex-direction: column;
     }
@@ -255,7 +255,7 @@
         tag: 'SYSTEM',
         svg: 'lock',
         kw: 'lock pc workstation נעל מחשב נעילה',
-        run: () => window.aura.systemAction('lock_workstation')
+        run: () => window.aura.systemAction('lock_pc')
       },
       {
         title: 'סידור מסך ב-AI: סימטריה אדריכלית נקייה',
@@ -381,11 +381,8 @@
             tag: 'RUN AI',
             svg: 'sparkle',
             run: async () => {
-              await window.aura.openAiWindow();
-              await window.aura.sendAiChat({
-                reqId: 'launcher-ai-' + Date.now(),
-                messages: [{ role: 'user', content: aiPrompt }]
-              });
+              window.aura.hideLauncher();
+              await window.aura.runExternalAiPrompt(aiPrompt);
             }
           });
         }

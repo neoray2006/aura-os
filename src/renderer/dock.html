@@ -18,8 +18,56 @@
       display: flex;
       align-items: flex-end;
       justify-content: center;
+      padding-top: 48px;
       padding-bottom: 10px;
       position: relative;
+    }
+
+    .dock-ctx-menu {
+      position: fixed;
+      display: none;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 196px;
+      padding: 6px;
+      border-radius: 16px;
+      background: var(--surface-elevated);
+      border: 1px solid var(--border-hi);
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+      z-index: 60;
+      direction: rtl;
+    }
+    .dock-ctx-menu.open {
+      display: flex;
+    }
+    .dock-ctx-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 10px;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-family: var(--font-hebrew);
+      font-size: 11.8px;
+      font-weight: 600;
+      text-align: right;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    .dock-ctx-item:hover {
+      background: color-mix(in srgb, var(--accent) 20%, rgba(148, 163, 184, 0.1));
+    }
+    .dock-ctx-item.danger:hover {
+      background: rgba(239, 68, 68, 0.18);
+      color: #fca5a5;
+    }
+    .dock-ctx-sep {
+      height: 1px;
+      background: var(--border);
+      margin: 2px 4px;
     }
 
     .dock-shelf {
@@ -198,6 +246,8 @@
       <div id="openWinsWrap" style="display:flex;align-items:center;gap:8px;"></div>
       <div id="utilWrap" style="display:flex;align-items:center;gap:8px;"></div>
     </div>
+
+    <div id="dockContextMenu" class="dock-ctx-menu aura-surface dock-interactive"></div>
   </div>
 
   <script src="shared-ui.js"></script>
@@ -209,12 +259,54 @@
     let forceReveal = false;
     let fgMaximized = false;
     let lastOpenWinSig = '';
+    let pinSlotEntries = [];
 
     const shelfEl = document.getElementById('dockShelf');
     const pinnedRow = document.getElementById('pinnedRow');
     const openWinsWrap = document.getElementById('openWinsWrap');
     const utilWrap = document.getElementById('utilWrap');
     const dodgeSensor = document.getElementById('dodgeSensor');
+    const ctxMenuEl = document.getElementById('dockContextMenu');
+
+    function hideCtxMenu() {
+      ctxMenuEl.classList.remove('open');
+      ctxMenuEl.innerHTML = '';
+    }
+
+    function showCtxMenu(anchorEl, actions) {
+      if (!actions || actions.length === 0) return;
+      ctxMenuEl.innerHTML = '';
+      actions.forEach((act) => {
+        if (act.sep) {
+          const sep = document.createElement('div');
+          sep.className = 'dock-ctx-sep';
+          ctxMenuEl.appendChild(sep);
+          return;
+        }
+        const btn = document.createElement('button');
+        btn.className = 'dock-ctx-item' + (act.danger ? ' danger' : '');
+        btn.innerHTML = `${act.icon ? window.AuraUI.icon(act.icon, 13) : ''} <span>${escapeHtml(act.label)}</span>`;
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          window.AuraUI.sfx.tap();
+          hideCtxMenu();
+          act.run();
+        });
+        ctxMenuEl.appendChild(btn);
+      });
+      ctxMenuEl.classList.add('open');
+      const r = anchorEl.getBoundingClientRect();
+      const mw = ctxMenuEl.offsetWidth || 200;
+      const mh = ctxMenuEl.offsetHeight || 120;
+      const left = Math.max(12, Math.min(window.innerWidth - mw - 12, Math.round(r.left + r.width / 2 - mw / 2)));
+      const top = Math.max(52, Math.round(shelfEl.getBoundingClientRect().top - mh - 10));
+      ctxMenuEl.style.left = left + 'px';
+      ctxMenuEl.style.top = top + 'px';
+    }
+
+    window.addEventListener('click', (e) => {
+      if (!e.target.closest('#dockContextMenu')) hideCtxMenu();
+    });
 
     function setIgnore(ig) {
       if (lastIgnore !== ig) {
@@ -234,6 +326,7 @@
     });
 
     window.addEventListener('mouseleave', () => {
+      hideCtxMenu();
       setIgnore(true);
       forceReveal = false;
       resetMag();
@@ -308,19 +401,112 @@
       return el;
     }
 
+    function basenameStem(p) {
+      if (!p || typeof p !== 'string') return '';
+      const clean = p.replace(/,\s*-?\d+$/, '').trim().replace(/^"+|"+$/g, '');
+      const base = clean.split(/[\\/]/).pop() || '';
+      return base.replace(/\.(exe|lnk|ico|url)$/i, '').toLowerCase().trim();
+    }
+
+    function matchPinToWindows(pin, openWins) {
+      if (!pin || !Array.isArray(openWins) || openWins.length === 0) return [];
+      if (pin.builtinId === 'explorer') {
+        return openWins.filter((w) => (w.processName || '').toLowerCase() === 'explorer');
+      }
+      if (pin.builtinId) return [];
+
+      const pinName = String(pin.name || '').toLowerCase().trim();
+      const targetStem = basenameStem(pin.targetPath);
+      const srcStem = basenameStem(pin.iconSourcePath);
+      const isPwaProxy = targetStem === 'brave_proxy' || targetStem === 'chrome_proxy';
+
+      return openWins.filter((w) => {
+        const proc = String(w.processName || '').toLowerCase().trim();
+        const exeStem = basenameStem(w.exePath);
+        const appLower = String(w.appName || '').toLowerCase().trim();
+        const titleLower = String(w.title || '').toLowerCase();
+
+        if (isPwaProxy) {
+          return pinName && titleLower.includes(pinName);
+        }
+        if (targetStem && (targetStem === proc || targetStem === exeStem)) return true;
+        if (srcStem && (srcStem === proc || srcStem === exeStem)) return true;
+        if (pinName && (pinName === appLower || pinName === proc)) return true;
+        if (pinName === 'visual studio code' && (proc === 'code' || appLower === 'vs code')) return true;
+        if (pinName === 'microsoft edge' && (proc === 'msedge' || appLower === 'edge')) return true;
+        return false;
+      });
+    }
+
+    async function unpinFromDock(pinId) {
+      if (!appState) return;
+      const nextPins = (appState.config.dock.pinnedApps || []).filter((p) => p.id !== pinId);
+      await window.aura.updateConfig({ dock: { pinnedApps: nextPins } });
+    }
+
+    async function pinWindowToDock(win) {
+      if (!appState || !win || !win.exePath) return;
+      const curPins = Array.isArray(appState.config.dock.pinnedApps) ? [...appState.config.dock.pinnedApps] : [];
+      const exists = curPins.some(
+        (p) =>
+          (p.launchPath && p.launchPath.toLowerCase() === win.exePath.toLowerCase()) ||
+          (p.name && win.appName && p.name.toLowerCase() === win.appName.toLowerCase())
+      );
+      if (exists) return;
+      curPins.push({
+        id: 'pin-' + Date.now(),
+        name: win.appName || basenameStem(win.exePath) || 'App',
+        launchPath: win.exePath,
+        targetPath: win.exePath,
+        iconSourcePath: win.exePath,
+        iconDataUrl: win.iconDataUrl || null
+      });
+      await window.aura.updateConfig({ dock: { pinnedApps: curPins } });
+    }
+
+    async function toggleFullAuraTaskbarMode() {
+      if (!appState) return;
+      const isDockOnly = appState.config.taskbar?.mode === 'dock_only';
+      await window.aura.updateConfig({
+        taskbar: { mode: isDockOnly ? 'glass' : 'dock_only' }
+      });
+    }
+
+    function buildStandardDockMenuExtra() {
+      const isDockOnly = appState?.config?.taskbar?.mode === 'dock_only';
+      return [
+        { sep: true },
+        {
+          label: isDockOnly ? 'הצג שורת משימות Windows' : 'מצב Aura מלא (הסתר Taskbar)',
+          icon: 'layout',
+          run: () => toggleFullAuraTaskbarMode()
+        }
+      ];
+    }
+
     function renderPinned() {
       if (!appState) return;
       const base = appState.config.dock.iconSize || 50;
       document.documentElement.style.setProperty('--base-size', base + 'px');
 
       pinnedRow.innerHTML = '';
+      pinSlotEntries = [];
       const styleId = appState.config.desktop.activeIconPackStyle || 'aether';
       const useThemed = !!appState.config.dock.useThemedIcons;
 
       // Builtin Core Studio, Free Cloud AI & Spotlight buttons with razor-sharp SVGs
-      pinnedRow.appendChild(
-        createSvgSlot('Aura Studio', 'orb', true, () => window.aura.openControlCenter('worlds'))
-      );
+      const studioSlot = createSvgSlot('Aura Studio', 'orb', true, () => window.aura.openControlCenter('worlds'));
+      studioSlot.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        showCtxMenu(studioSlot, [
+          { label: 'פתח עולמות עיצוב', icon: 'worlds', run: () => window.aura.openControlCenter('worlds') },
+          { label: 'הגדרות קפסולה ודוק', icon: 'layout', run: () => window.aura.openControlCenter('dock') },
+          { label: 'מפתחות API ו-AI', icon: 'key', run: () => window.aura.openControlCenter('ai') },
+          ...buildStandardDockMenuExtra()
+        ]);
+      });
+      pinnedRow.appendChild(studioSlot);
+
       const aiSlot = createSvgSlot('Aura AI — עוזר וסידור מסך (Alt+A)', 'sparkle', false, () =>
         window.aura.toggleAiWindow()
       );
@@ -329,7 +515,16 @@
       aiTag.className = 'ai-micro-tag';
       aiTag.textContent = 'AI';
       aiSlot.appendChild(aiTag);
+      aiSlot.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        showCtxMenu(aiSlot, [
+          { label: 'פתח חלון Aura AI מלא', icon: 'sparkle', run: () => window.aura.openAiWindow() },
+          { label: 'סידור מסך סימטרי מיידי', icon: 'layout', run: () => window.aura.applyLayoutPreset('studio_symmetric') },
+          { label: 'הגדר מפתח API ב-Studio', icon: 'key', run: () => window.aura.openControlCenter('ai') }
+        ]);
+      });
       pinnedRow.appendChild(aiSlot);
+
       pinnedRow.appendChild(
         createSvgSlot('שורת פקודה (Alt+Space)', 'search', false, () => window.aura.toggleLauncher())
       );
@@ -340,9 +535,19 @@
 
       pins.forEach((item) => {
         if (item.builtinId === 'explorer') {
-          pinnedRow.appendChild(
-            createSvgSlot('סייר הקבצים', 'folder', false, () => window.aura.launchItem('explorer.exe'))
-          );
+          const expSlot = createSvgSlot('סייר הקבצים', 'folder', false, () => {
+            if (expSlot.__matchedHwnd) window.aura.focusWindow(expSlot.__matchedHwnd);
+            else window.aura.launchItem('explorer.exe');
+          });
+          expSlot.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            showCtxMenu(expSlot, [
+              { label: 'פתח חלון סייר קבצים חדש', icon: 'folder', run: () => window.aura.launchItem('explorer.exe') },
+              ...buildStandardDockMenuExtra()
+            ]);
+          });
+          pinnedRow.appendChild(expSlot);
+          pinSlotEntries.push({ el: expSlot, pin: item });
           return;
         }
         if (item.builtinId === 'ms-settings') {
@@ -368,9 +573,44 @@
           el.classList.remove('bounce');
           void el.offsetWidth;
           el.classList.add('bounce');
-          window.aura.launchItem(item.builtinId || item.launchPath);
+          if (el.__matchedHwnd) {
+            window.aura.focusWindow(el.__matchedHwnd);
+          } else {
+            window.aura.launchItem(item.builtinId || item.launchPath);
+          }
+        });
+        el.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          const menuItems = [];
+          if (el.__matchedHwnd) {
+            menuItems.push({
+              label: 'עבור לחלון הפתוח / מזער',
+              icon: 'expand',
+              run: () => window.aura.focusWindow(el.__matchedHwnd)
+            });
+            menuItems.push({
+              label: 'פתח חלון חדש',
+              icon: 'play',
+              run: () => window.aura.launchItem(item.launchPath)
+            });
+          } else {
+            menuItems.push({
+              label: `פתח את ${item.name}`,
+              icon: 'play',
+              run: () => window.aura.launchItem(item.launchPath)
+            });
+          }
+          menuItems.push({
+            label: 'הסר הצמדה מהדוק',
+            icon: 'trash',
+            danger: true,
+            run: () => unpinFromDock(item.id)
+          });
+          menuItems.push(...buildStandardDockMenuExtra());
+          showCtxMenu(el, menuItems);
         });
         pinnedRow.appendChild(el);
+        pinSlotEntries.push({ el, pin: item });
       });
 
       // Trash & Quick Clean Desktop triggers
@@ -390,13 +630,49 @@
         );
         trashBtn.addEventListener('contextmenu', (e) => {
           e.preventDefault();
-          window.AuraUI.sfx.tap();
-          window.aura.systemAction('empty_recycle_bin');
+          showCtxMenu(trashBtn, [
+            { label: 'פתח את סל המיחזור', icon: 'folder', run: () => window.aura.launchItem('shell:RecycleBinFolder') },
+            { label: 'רוקן את סל המיחזור כעת', icon: 'trash', danger: true, run: () => window.aura.systemAction('empty_recycle_bin') }
+          ]);
         });
         utilWrap.appendChild(trashBtn);
       }
 
-      renderOpenWindows(appState.telemetry?.openWindows || []);
+      syncRunningState(appState.telemetry?.openWindows || []);
+    }
+
+    function syncRunningState(openWins) {
+      const matchedHwnds = new Set();
+
+      pinSlotEntries.forEach(({ el, pin }) => {
+        const matches = matchPinToWindows(pin, openWins);
+        matches.forEach((m) => matchedHwnds.add(m.hwnd));
+
+        let pill = el.querySelector('.running-pill');
+        const labelEl = el.querySelector('.slot-label');
+
+        if (matches.length > 0) {
+          const focusedWin = matches.find((m) => m.isFocused) || matches[0];
+          el.__matchedHwnd = focusedWin.hwnd;
+          if (!pill) {
+            pill = document.createElement('span');
+            pill.className = 'running-pill';
+            el.appendChild(pill);
+          }
+          pill.classList.toggle('focused', matches.some((m) => m.isFocused));
+          if (labelEl) {
+            const subTitle = focusedWin.title ? ` — ${focusedWin.title.slice(0, 30)}` : '';
+            labelEl.textContent = `${pin.name}${subTitle}`;
+          }
+        } else {
+          el.__matchedHwnd = null;
+          if (pill) pill.remove();
+          if (labelEl) labelEl.textContent = pin.name;
+        }
+      });
+
+      const unpinnedWins = openWins.filter((w) => !matchedHwnds.has(w.hwnd));
+      renderOpenWindows(unpinnedWins);
     }
 
     function renderOpenWindows(openWins) {
@@ -411,7 +687,7 @@
       lastOpenWinSig = sig;
 
       openWinsWrap.innerHTML = '';
-      const slice = openWins.slice(0, 5);
+      const slice = openWins.slice(0, 6);
       if (slice.length === 0) return;
 
       const div = document.createElement('div');
@@ -437,6 +713,21 @@
           window.AuraUI.sfx.tap();
           window.aura.focusWindow(win.hwnd);
         });
+        el.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          const menu = [
+            { label: 'עבור לחלון / מזער', icon: 'expand', run: () => window.aura.focusWindow(win.hwnd) }
+          ];
+          if (win.exePath) {
+            menu.push({
+              label: `הצמד את ${win.appName} לדוק`,
+              icon: 'pin',
+              run: () => pinWindowToDock(win)
+            });
+          }
+          menu.push(...buildStandardDockMenuExtra());
+          showCtxMenu(el, menu);
+        });
         row.appendChild(el);
       });
 
@@ -455,7 +746,7 @@
     window.aura.onTelemetry((tel) => {
       fgMaximized = !!tel.foregroundMaximized;
       syncDodge();
-      renderOpenWindows(tel.openWindows || []);
+      syncRunningState(tel.openWindows || []);
     });
 
     window.aura.getState().then((st) => {

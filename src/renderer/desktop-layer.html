@@ -742,10 +742,48 @@
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 6px;
-      max-height: 204px;
+      max-height: 190px;
       overflow-y: auto;
       overflow-x: hidden;
-      padding-top: 2px;
+      padding: 2px 0;
+    }
+
+    .desk-ctx-menu {
+      position: fixed;
+      display: none;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 184px;
+      padding: 6px;
+      border-radius: 15px;
+      background: var(--surface-elevated);
+      border: 1px solid var(--border-hi);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+      z-index: 95;
+      pointer-events: auto;
+      direction: rtl;
+    }
+    .desk-ctx-menu.open {
+      display: flex;
+    }
+    .desk-ctx-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 10px;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-family: var(--font-hebrew);
+      font-size: 11.8px;
+      font-weight: 600;
+      text-align: right;
+      cursor: pointer;
+    }
+    .desk-ctx-btn:hover {
+      background: color-mix(in srgb, var(--accent) 20%, rgba(148, 163, 184, 0.1));
     }
 
     .stack-app {
@@ -1195,6 +1233,9 @@
 
     <!-- 7. Magnetic App Stacks -->
     <div id="portalsContainer"></div>
+
+    <!-- Desktop Stack Context Menu -->
+    <div id="desktopCtxMenu" class="desk-ctx-menu aura-surface desktop-interactive"></div>
   </div>
 
   <script src="shared-ui.js"></script>
@@ -1225,7 +1266,36 @@
     document.getElementById('qtSnip').innerHTML = `${window.AuraUI.icon('camera', 15)}<span>גזירת מסך</span>`;
     document.getElementById('qtDimmer').innerHTML = `${window.AuraUI.icon('brightness', 15)}<span id="qtDimmerLbl">לילה 0%</span>`;
     document.getElementById('qtScene').innerHTML = `${window.AuraUI.icon('zap', 15)}<span id="qtSceneLbl">סטודיו</span>`;
-    document.getElementById('qtLock').innerHTML = `${window.AuraUI.icon('lock', 15)}<span>נעל PC</span>`;
+    document.getElementById('qtLock').innerHTML = `${window.AuraUI.icon('lock', 15)}<span>נעילה</span>`;
+
+    const deskCtxMenu = document.getElementById('desktopCtxMenu');
+    function hideDeskCtxMenu() {
+      deskCtxMenu.classList.remove('open');
+      deskCtxMenu.innerHTML = '';
+    }
+    function showDeskCtxMenu(x, y, actions) {
+      deskCtxMenu.innerHTML = '';
+      actions.forEach((act) => {
+        const b = document.createElement('button');
+        b.className = 'desk-ctx-btn';
+        b.innerHTML = `${act.icon ? window.AuraUI.icon(act.icon, 13) : ''} <span>${escapeHtml(act.label)}</span>`;
+        b.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          window.AuraUI.sfx.tap();
+          hideDeskCtxMenu();
+          act.run();
+        });
+        deskCtxMenu.appendChild(b);
+      });
+      deskCtxMenu.classList.add('open');
+      const mw = deskCtxMenu.offsetWidth || 190;
+      const mh = deskCtxMenu.offsetHeight || 86;
+      deskCtxMenu.style.left = Math.max(10, Math.min(window.innerWidth - mw - 10, x)) + 'px';
+      deskCtxMenu.style.top = Math.max(10, Math.min(window.innerHeight - mh - 90, y)) + 'px';
+    }
+    window.addEventListener('click', (e) => {
+      if (!e.target.closest('#desktopCtxMenu')) hideDeskCtxMenu();
+    });
 
     // Wallpaper Animator (Audio-Reactive!)
     const wpCanvas = document.getElementById('wallpaperCanvas');
@@ -1368,6 +1438,7 @@
       e.stopPropagation();
       window.AuraUI.sfx.tap();
       document.getElementById('forecastDrawer').classList.toggle('open');
+      requestAnimationFrame(() => reflowVisibleColumns());
     });
 
     document.getElementById('cycleCityBtn').addEventListener('click', (e) => {
@@ -1573,6 +1644,7 @@
     function syncMasterVolumeUi(vol, muted) {
       const v = Math.max(0, Math.min(100, Math.round(vol)));
       masterVolSlider.value = String(v);
+      window.AuraUI.syncRangeFill(masterVolSlider);
       masterVolPct.textContent = muted ? 'MUTE' : `${v}%`;
       masterMuteBtn.classList.toggle('muted', !!muted);
       masterMuteBtn.innerHTML = window.AuraUI.icon(muted || v === 0 ? 'volMute' : v < 45 ? 'volDown' : 'volUp', 15);
@@ -1633,6 +1705,7 @@
       mixerOpen = !mixerOpen;
       toggleMixerBtn.classList.toggle('open', mixerOpen);
       appMixerPanel.classList.toggle('open', mixerOpen);
+      requestAnimationFrame(() => reflowVisibleColumns());
       if (mixerOpen) refreshAudioMixer();
     });
 
@@ -1684,6 +1757,7 @@
         const pctEl = row.querySelector('.app-audio-pct');
         const sliderEl = row.querySelector('.app-vol-slider');
         const muteBtn = row.querySelector('.app-mute-toggle');
+        window.AuraUI.syncRangeFill(sliderEl);
 
         let appTimer = null;
         sliderEl.addEventListener('pointerdown', () => {
@@ -1722,7 +1796,7 @@
             syncMasterVolumeUi(res.masterVolume, !!res.masterMuted);
           }
           renderAppMixerList(res.sessions || []);
-          requestAnimationFrame(() => clampWidgetInViewport(document.getElementById('widgetMedia')));
+          requestAnimationFrame(() => reflowVisibleColumns());
         }
       } catch (_) {}
     }
@@ -1873,8 +1947,12 @@
           (portal.collapsed ? ' collapsed' : '');
         card.dataset.dragKind = 'portal';
         card.dataset.dragKey = portal.id;
-        card.style.left = Math.round((portal.x ?? 0.035) * window.innerWidth) + 'px';
-        card.style.top = Math.round((portal.y ?? 0.11) * window.innerHeight) + 'px';
+        const ax = Math.round((portal.x ?? 0.035) * window.innerWidth);
+        const ay = Math.round((portal.y ?? 0.11) * window.innerHeight);
+        card.dataset.anchorLeft = String(ax);
+        card.dataset.anchorTop = String(ay);
+        card.style.left = ax + 'px';
+        card.style.top = ay + 'px';
 
         let items = [];
         if (portal.category === 'folders') {
@@ -1929,12 +2007,46 @@
             window.AuraUI.sfx.tap();
             window.aura.launchItem(item.path || item.launchPath);
           });
+          cell.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const launchTarget = item.path || item.launchPath;
+            const actions = [
+              { label: `פתח את ${item.name}`, icon: 'play', run: () => window.aura.launchItem(launchTarget) }
+            ];
+            if (launchTarget) {
+              actions.push({
+                label: 'הצמד לדוק המרחבי',
+                icon: 'pin',
+                run: async () => {
+                  const curPins = Array.isArray(appState?.config?.dock?.pinnedApps)
+                    ? [...appState.config.dock.pinnedApps]
+                    : [];
+                  const exists = curPins.some(
+                    (p) => p.launchPath && p.launchPath.toLowerCase() === launchTarget.toLowerCase()
+                  );
+                  if (!exists) {
+                    curPins.push({
+                      id: 'pin-' + Date.now(),
+                      name: item.name,
+                      launchPath: launchTarget,
+                      targetPath: item.targetPath || launchTarget,
+                      iconSourcePath: item.iconSourcePath || item.targetPath || launchTarget,
+                      iconDataUrl: item.iconDataUrl || null
+                    });
+                    await window.aura.updateConfig({ dock: { pinnedApps: curPins } });
+                  }
+                }
+              });
+            }
+            showDeskCtxMenu(e.clientX, e.clientY, actions);
+          });
           grid.appendChild(cell);
         });
 
         container.appendChild(card);
-        requestAnimationFrame(() => clampWidgetInViewport(card));
       });
+      requestAnimationFrame(() => reflowVisibleColumns());
     }
 
     function layoutObjects() {
@@ -1957,25 +2069,72 @@
         const show = on && c && c.enabled;
         el.style.display = show ? 'block' : 'none';
         if (show && (!dragCtx || dragCtx.obj !== el)) {
-          el.style.left = Math.round((c.x ?? 0.66) * window.innerWidth) + 'px';
-          el.style.top = Math.round((c.y ?? 0.1) * window.innerHeight) + 'px';
-          clampWidgetInViewport(el);
+          const ax = Math.round((c.x ?? 0.66) * window.innerWidth);
+          const ay = Math.round((c.y ?? 0.1) * window.innerHeight);
+          el.dataset.anchorLeft = String(ax);
+          el.dataset.anchorTop = String(ay);
+          el.style.left = ax + 'px';
+          el.style.top = ay + 'px';
         }
       }
 
       if (document.activeElement !== editorialPad) {
         editorialPad.value = wCfg.focus?.noteText || '';
       }
+      requestAnimationFrame(() => reflowVisibleColumns());
     }
 
-    function clampWidgetInViewport(el) {
-      if (!el || el.style.display === 'none' || (dragCtx && dragCtx.obj === el)) return;
-      const maxLeft = Math.max(12, window.innerWidth - el.offsetWidth - 14);
-      const maxTop = Math.max(12, window.innerHeight - el.offsetHeight - 86);
-      const curL = parseInt(el.style.left || '0', 10);
-      const curT = parseInt(el.style.top || '0', 10);
-      if (curL > maxLeft) el.style.left = maxLeft + 'px';
-      if (curT > maxTop) el.style.top = maxTop + 'px';
+    function reflowVisibleColumns() {
+      if (dragCtx) return;
+      const dockPad = appState?.config?.dock?.enabled === false ? 20 : appState?.config?.taskbar?.mode === 'dock_only' ? 92 : 132;
+      const maxBottom = Math.max(240, window.innerHeight - dockPad);
+      const minGap = 14;
+
+      const objs = Array.from(document.querySelectorAll('#desktopStage .spatial-object')).filter(
+        (el) => el.style.display !== 'none' && el.offsetWidth > 0 && el.offsetHeight > 0
+      );
+      const boxes = objs.map((el) => {
+        const w = el.offsetWidth;
+        const h = el.offsetHeight;
+        const rawX = parseInt(el.dataset.anchorLeft || el.style.left || '0', 10);
+        const rawY = parseInt(el.dataset.anchorTop || el.style.top || '0', 10);
+        const x = Math.max(12, Math.min(window.innerWidth - w - 14, rawX));
+        const y = Math.max(12, Math.min(maxBottom - h, rawY));
+        return { el, x, y, w, h };
+      });
+
+      boxes.sort((a, b) => a.y - b.y);
+
+      for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i];
+          const b = boxes[j];
+          const sameCol = a.x < b.x + b.w - 24 && a.x + a.w - 24 > b.x;
+          if (sameCol && b.y < a.y + a.h + minGap) {
+            b.y = a.y + a.h + minGap;
+          }
+        }
+      }
+
+      // Pull back upward if an expanded bottom drawer overflowed into the Dock reserve zone
+      for (let j = boxes.length - 1; j >= 0; j--) {
+        const b = boxes[j];
+        if (b.y + b.h > maxBottom) {
+          b.y = Math.max(12, maxBottom - b.h);
+        }
+        for (let i = j - 1; i >= 0; i--) {
+          const a = boxes[i];
+          const sameCol = a.x < b.x + b.w - 24 && a.x + a.w - 24 > b.x;
+          if (sameCol && a.y + a.h + minGap > b.y) {
+            a.y = Math.max(12, b.y - a.h - minGap);
+          }
+        }
+      }
+
+      boxes.forEach((b) => {
+        b.el.style.left = b.x + 'px';
+        b.el.style.top = b.y + 'px';
+      });
     }
 
     function escapeHtml(s) {
@@ -2083,9 +2242,10 @@
           <span class="clip-txt">${escapeHtml(item.text.replace(/\s+/g, ' '))}</span>
           <span class="clip-badge">${item.pinned ? 'PIN' : 'COPY'}</span>
           <button class="task-mini-ico pin-c${item.pinned ? ' active' : ''}" title="נעץ פריט">${window.AuraUI.icon('pin', 11)}</button>
+          <button class="task-mini-ico del-c" title="מחק פריט">${window.AuraUI.icon('close', 11)}</button>
         `;
         row.addEventListener('click', async (e) => {
-          if (e.target.closest('.pin-c')) return;
+          if (e.target.closest('.pin-c, .del-c')) return;
           window.AuraUI.sfx.tap();
           await window.aura.copyClipboardItem(item.text);
           const b = row.querySelector('.clip-badge');
@@ -2098,6 +2258,12 @@
           e.stopPropagation();
           window.AuraUI.sfx.tap();
           clipItems = await window.aura.togglePinClipboardItem(item.id);
+          renderClipboardVault();
+        });
+        row.querySelector('.del-c').addEventListener('click', async (e) => {
+          e.stopPropagation();
+          window.AuraUI.sfx.tap();
+          clipItems = await window.aura.deleteClipboardItem(item.id);
           renderClipboardVault();
         });
         el.appendChild(row);
@@ -2135,7 +2301,7 @@
 
     document.getElementById('qtLock').addEventListener('click', () => {
       window.AuraUI.sfx.tap();
-      window.aura.systemAction('lock_workstation');
+      window.aura.systemAction('lock_pc');
     });
 
     function syncScreenFilterAndHub() {

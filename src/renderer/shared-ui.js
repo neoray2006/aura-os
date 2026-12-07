@@ -90,7 +90,28 @@ window.AuraUI = (function () {
     document.body.classList.toggle('light-mode', !!effectiveTheme.isLight);
   }
 
+  function syncRangeFill(el) {
+    if (!el || el.type !== 'range') return;
+    const min = parseFloat(el.min || '0');
+    const max = parseFloat(el.max || '100');
+    const val = parseFloat(el.value || '0');
+    const pct = max > min ? Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100)) : 0;
+    const isRtl = getComputedStyle(el).direction === 'rtl';
+    el.style.setProperty('--range-dir', isRtl ? '270deg' : '90deg');
+    el.style.setProperty('--range-pct', pct.toFixed(1) + '%');
+  }
+
+  function syncAllRanges(root = document) {
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll('input[type="range"]').forEach(syncRangeFill);
+  }
+
   function initSpecularTracking() {
+    document.addEventListener('input', (e) => {
+      if (e.target && e.target.type === 'range') syncRangeFill(e.target);
+    });
+    requestAnimationFrame(() => syncAllRanges(document));
+
     window.addEventListener(
       'pointermove',
       (e) => {
@@ -628,6 +649,8 @@ window.AuraUI = (function () {
     sfx,
     applyThemeVars,
     initSpecularTracking,
+    syncRangeFill,
+    syncAllRanges,
     detectGlyphKind,
     renderStyledIconDataUrl,
     createWallpaperAnimator

@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('aura', {
   saveAiSettings: (settings) => ipcRenderer.invoke('aura:ai-save-settings', settings),
   testAiConnection: (settings) => ipcRenderer.invoke('aura:ai-test-key', settings),
   sendAiChat: (payload) => ipcRenderer.invoke('aura:ai-chat', payload),
+  runExternalAiPrompt: (text) => ipcRenderer.invoke('aura:ai-run-prompt', text),
   abortAiChat: (reqId) => ipcRenderer.send('aura:ai-abort', reqId),
   getLayoutPresets: () => ipcRenderer.invoke('aura:get-layout-presets'),
   applyLayoutPreset: (presetId) => ipcRenderer.invoke('aura:apply-layout-preset', presetId),
@@ -37,6 +38,7 @@ contextBridge.exposeInMainWorld('aura', {
   getClipboardHistory: () => ipcRenderer.invoke('aura:clipboard-get'),
   copyClipboardItem: (text) => ipcRenderer.invoke('aura:clipboard-copy', text),
   togglePinClipboardItem: (id) => ipcRenderer.invoke('aura:clipboard-pin', id),
+  deleteClipboardItem: (id) => ipcRenderer.invoke('aura:clipboard-delete', id),
   clearClipboardHistory: () => ipcRenderer.invoke('aura:clipboard-clear'),
 
   rescanApps: () => ipcRenderer.invoke('aura:rescan-apps'),
@@ -94,6 +96,11 @@ contextBridge.exposeInMainWorld('aura', {
     const handler = (_e, data) => cb(data);
     ipcRenderer.on('aura:ai-settings-updated', handler);
     return () => ipcRenderer.removeListener('aura:ai-settings-updated', handler);
+  },
+  onExternalAiPrompt: (cb) => {
+    const handler = (_e, text) => cb(text);
+    ipcRenderer.on('aura:ai-external-prompt', handler);
+    return () => ipcRenderer.removeListener('aura:ai-external-prompt', handler);
   },
   onClipboardUpdate: (cb) => {
     const handler = (_e, data) => cb(data);

@@ -275,23 +275,52 @@ function allWindows() {
   );
 }
 
+const OVERLAY_TOP_GUTTER = 48;
+
+function applyClippedOverlayShape(win) {
+  if (!win || win.isDestroyed()) return;
+  const gutter = typeof win.__topGutter === 'number' ? win.__topGutter : 0;
+  if (gutter <= 0) return;
+  try {
+    const b = win.getBounds();
+    const visH = Math.max(24, b.height - gutter);
+    win.setShape([{ x: 0, y: gutter, width: b.width, height: visH }]);
+  } catch (_) {}
+}
+
 async function applyOverlayWindowStyle(win, noActivate = true, stressNcActivate = false) {
-  if (!win || win.isDestroyed() || !nativeBridge) return null;
+  if (!win || win.isDestroyed()) return null;
+  applyClippedOverlayShape(win);
+  if (!nativeBridge) return null;
   const hwnd = getWindowHwndString(win);
   if (!hwnd || hwnd === '0') return null;
   try {
-    return await nativeBridge.call('style_overlay_window', { hwnd, noActivate, stressNcActivate });
+    let res = await nativeBridge.call('style_overlay_window', { hwnd, noActivate, stressNcActivate });
+    applyClippedOverlayShape(win);
+    if (stressNcActivate && win.__topGutter > 0) {
+      res = await nativeBridge.call('style_overlay_window', { hwnd, queryOnly: true });
+    }
+    return res;
   } catch (_) {
+    applyClippedOverlayShape(win);
     return null;
   }
 }
 
-function guardFramelessOverlay(win, noActivate = true) {
+function guardFramelessOverlay(win, noActivate = true, topGutter = 0) {
   if (!win || win.isDestroyed()) return;
+  win.__topGutter = topGutter;
+  applyClippedOverlayShape(win);
   applyOverlayWindowStyle(win, noActivate);
-  win.on('focus', () => applyOverlayWindowStyle(win, noActivate));
-  win.on('blur', () => applyOverlayWindowStyle(win, noActivate));
-  win.on('show', () => applyOverlayWindowStyle(win, noActivate));
+  const enforce = () => {
+    applyClippedOverlayShape(win);
+    applyOverlayWindowStyle(win, noActivate);
+  };
+  win.on('focus', enforce);
+  win.on('blur', enforce);
+  win.on('show', enforce);
+  win.on('resize', () => applyClippedOverlayShape(win));
+  win.on('moved', () => applyClippedOverlayShape(win));
 }
 
 function broadcastState() {
@@ -354,17 +383,25 @@ function getWindowHwndString(win) {
   }
 }
 
+function cleanWindowsIconPath(rawPath) {
+  if (!rawPath || typeof rawPath !== 'string') return '';
+  let s = rawPath.trim().replace(/^"+|"+$/g, '');
+  s = s.replace(/,\s*-?\d+$/, '').trim().replace(/^"+|"+$/g, '');
+  return s;
+}
+
 async function resolveIconDataUrl(filePath) {
-  if (!filePath) return null;
-  const ext = path.extname(filePath).toLowerCase();
+  const cleanPath = cleanWindowsIconPath(filePath);
+  if (!cleanPath) return null;
+  const ext = path.extname(cleanPath).toLowerCase();
   if (ext !== '.exe' && ext !== '.ico') return null;
-  if (iconCache.has(filePath)) return iconCache.get(filePath);
+  if (iconCache.has(cleanPath)) return iconCache.get(cleanPath);
   try {
-    if (fs.existsSync(filePath)) {
-      const img = await app.getFileIcon(filePath, { size: 'large' });
+    if (fs.existsSync(cleanPath)) {
+      const img = await app.getFileIcon(cleanPath, { size: 'large' });
       if (img && !img.isEmpty()) {
         const url = img.toDataURL();
-        iconCache.set(filePath, url);
+        iconCache.set(cleanPath, url);
         return url;
       }
     }
@@ -381,14 +418,18 @@ async function scanAndEnrichApps() {
 
     for (const item of rawDesktop.slice(0, 60)) {
       if (!item.iconDataUrl) {
-        const cand = item.targetPath && fs.existsSync(item.targetPath) ? item.targetPath : item.path;
-        item.iconDataUrl = await resolveIconDataUrl(cand);
+        const cand =
+          cleanWindowsIconPath(item.iconSourcePath) ||
+          (item.targetPath && fs.existsSync(cleanWindowsIconPath(item.targetPath))
+            ? cleanWindowsIconPath(item.targetPath)
+            : '');
+        if (cand) item.iconDataUrl = await resolveIconDataUrl(cand);
       }
     }
 
-    for (const appItem of rawApps.slice(0, 90)) {
+    for (const appItem of rawApps.slice(0, 100)) {
       if (!appItem.iconDataUrl) {
-        appItem.iconDataUrl = await resolveIconDataUrl(appItem.iconSourcePath || appItem.launchPath);
+        appItem.iconDataUrl = await resolveIconDataUrl(appItem.iconSourcePath || appItem.targetPath || appItem.launchPath);
       }
     }
 
@@ -399,11 +440,43 @@ async function scanAndEnrichApps() {
       config.dock.pinnedApps = buildInitialDockApps(rawApps);
       saveConfig();
     } else {
+      let pinsUpdated = false;
       for (const pin of config.dock.pinnedApps) {
-        if (pin.launchPath && !pin.builtinId && !pin.iconDataUrl) {
-          pin.iconDataUrl = await resolveIconDataUrl(pin.iconSourcePath || pin.launchPath);
+        if (!pin.launchPath || pin.builtinId) continue;
+        const hadComma = typeof pin.iconSourcePath === 'string' && /,\s*-?\d+$/.test(pin.iconSourcePath);
+        const cleanedSrc = cleanWindowsIconPath(pin.iconSourcePath);
+        if (cleanedSrc && cleanedSrc !== pin.iconSourcePath) {
+          pin.iconSourcePath = cleanedSrc;
+          pinsUpdated = true;
+        }
+        const matched = rawApps.find(
+          (a) =>
+            (a.launchPath && a.launchPath.toLowerCase() === pin.launchPath.toLowerCase()) ||
+            (a.name && pin.name && a.name.toLowerCase() === pin.name.toLowerCase())
+        );
+        if (matched) {
+          if (matched.targetPath && !pin.targetPath) {
+            pin.targetPath = matched.targetPath;
+            pinsUpdated = true;
+          }
+          if (matched.iconSourcePath && (!pin.iconSourcePath || hadComma)) {
+            pin.iconSourcePath = cleanWindowsIconPath(matched.iconSourcePath);
+            pinsUpdated = true;
+          }
+        }
+        const isLowResShortcutFallback =
+          typeof pin.iconDataUrl === 'string' && pin.iconDataUrl.includes('AAACAAAAAg') && hadComma;
+        if (!pin.iconDataUrl || isLowResShortcutFallback) {
+          const freshIcon =
+            (matched && matched.iconDataUrl) ||
+            (await resolveIconDataUrl(pin.iconSourcePath || pin.targetPath || pin.launchPath));
+          if (freshIcon && freshIcon !== pin.iconDataUrl) {
+            pin.iconDataUrl = freshIcon;
+            pinsUpdated = true;
+          }
         }
       }
+      if (pinsUpdated) saveConfig();
     }
   } catch (_) {}
 }
@@ -482,11 +555,11 @@ function createControlWindow() {
 
 function getCapsuleBounds() {
   const primary = screen.getPrimaryDisplay();
-  const w = 680;
-  const h = 232;
+  const w = 700;
+  const visibleH = 254;
   const x = Math.round(primary.bounds.x + (primary.bounds.width - w) / 2);
-  const y = primary.bounds.y + 4;
-  return { x, y, width: w, height: h };
+  const y = primary.bounds.y + 4 - OVERLAY_TOP_GUTTER;
+  return { x, y, width: w, height: visibleH + OVERLAY_TOP_GUTTER };
 }
 
 function createCapsuleWindow() {
@@ -500,12 +573,15 @@ function createCapsuleWindow() {
 
   if (capsuleWindow && !capsuleWindow.isDestroyed()) {
     capsuleWindow.setBounds(getCapsuleBounds());
+    applyClippedOverlayShape(capsuleWindow);
     capsuleWindow.showInactive();
+    applyOverlayWindowStyle(capsuleWindow, false);
     return;
   }
 
+  const capBounds = getCapsuleBounds();
   capsuleWindow = new BrowserWindow({
-    ...getCapsuleBounds(),
+    ...capBounds,
     title: '',
     frame: false,
     thickFrame: false,
@@ -525,12 +601,14 @@ function createCapsuleWindow() {
     }
   });
 
+  capsuleWindow.setBounds(capBounds);
   capsuleWindow.setAlwaysOnTop(true, 'floating');
   capsuleWindow.setIgnoreMouseEvents(true, { forward: true });
-  guardFramelessOverlay(capsuleWindow, false);
+  guardFramelessOverlay(capsuleWindow, false, OVERLAY_TOP_GUTTER);
   capsuleWindow.webContents.on('did-finish-load', () => {
-    applyOverlayWindowStyle(capsuleWindow, false);
     if (capsuleWindow && !capsuleWindow.isDestroyed()) {
+      capsuleWindow.setBounds(getCapsuleBounds());
+      applyOverlayWindowStyle(capsuleWindow, false);
       capsuleWindow.setAlwaysOnTop(true, 'floating');
       capsuleWindow.setIgnoreMouseEvents(true, { forward: true });
     }
@@ -542,10 +620,10 @@ function getDockBounds() {
   const primary = screen.getPrimaryDisplay();
   const { x, y, width, height } = primary.bounds;
   const w = Math.min(width - 40, 1200);
-  const h = 136;
+  const visibleH = 224;
   const posX = Math.round(x + (width - w) / 2);
-  const posY = y + height - h - (config.taskbar.mode === 'dock_only' ? 6 : 48);
-  return { x: posX, y: posY, width: w, height: h };
+  const posY = y + height - visibleH - (config.taskbar.mode === 'dock_only' ? 6 : 48) - OVERLAY_TOP_GUTTER;
+  return { x: posX, y: posY, width: w, height: visibleH + OVERLAY_TOP_GUTTER };
 }
 
 function createDockWindow() {
@@ -559,12 +637,15 @@ function createDockWindow() {
 
   if (dockWindow && !dockWindow.isDestroyed()) {
     dockWindow.setBounds(getDockBounds());
+    applyClippedOverlayShape(dockWindow);
     dockWindow.showInactive();
+    applyOverlayWindowStyle(dockWindow, false);
     return;
   }
 
+  const dBounds = getDockBounds();
   dockWindow = new BrowserWindow({
-    ...getDockBounds(),
+    ...dBounds,
     title: '',
     frame: false,
     thickFrame: false,
@@ -584,12 +665,14 @@ function createDockWindow() {
     }
   });
 
+  dockWindow.setBounds(dBounds);
   dockWindow.setAlwaysOnTop(true, 'floating');
   dockWindow.setIgnoreMouseEvents(true, { forward: true });
-  guardFramelessOverlay(dockWindow, false);
+  guardFramelessOverlay(dockWindow, false, OVERLAY_TOP_GUTTER);
   dockWindow.webContents.on('did-finish-load', () => {
-    applyOverlayWindowStyle(dockWindow, false);
     if (dockWindow && !dockWindow.isDestroyed()) {
+      dockWindow.setBounds(getDockBounds());
+      applyOverlayWindowStyle(dockWindow, false);
       dockWindow.setAlwaysOnTop(true, 'floating');
       dockWindow.setIgnoreMouseEvents(true, { forward: true });
     }
@@ -656,20 +739,21 @@ function createDesktopWindow() {
   });
 }
 
+function getLauncherBounds() {
+  const primary = screen.getPrimaryDisplay();
+  const w = 740;
+  const visibleH = 520;
+  const x = Math.round(primary.bounds.x + (primary.bounds.width - w) / 2);
+  const y = Math.round(primary.bounds.y + primary.bounds.height * 0.18) - OVERLAY_TOP_GUTTER;
+  return { x, y, width: w, height: visibleH + OVERLAY_TOP_GUTTER };
+}
+
 function createLauncherWindow() {
   if (launcherWindow && !launcherWindow.isDestroyed()) return;
 
-  const primary = screen.getPrimaryDisplay();
-  const w = 740;
-  const h = 520;
-  const x = Math.round(primary.bounds.x + (primary.bounds.width - w) / 2);
-  const y = Math.round(primary.bounds.y + primary.bounds.height * 0.18);
-
+  const lBounds = getLauncherBounds();
   launcherWindow = new BrowserWindow({
-    x,
-    y,
-    width: w,
-    height: h,
+    ...lBounds,
     title: '',
     show: false,
     frame: false,
@@ -689,8 +773,9 @@ function createLauncherWindow() {
     }
   });
 
+  launcherWindow.setBounds(lBounds);
   launcherWindow.setAlwaysOnTop(true, 'screen-saver');
-  guardFramelessOverlay(launcherWindow, false);
+  guardFramelessOverlay(launcherWindow, false, OVERLAY_TOP_GUTTER);
   launcherWindow.webContents.on('did-finish-load', () => {
     applyOverlayWindowStyle(launcherWindow, false);
   });
@@ -711,20 +796,20 @@ function getAiBoundsForMode(mode = aiWindowMode) {
 
   if (mode === 'pill') {
     const w = 244;
-    const h = 58;
+    const visibleH = 58;
     return {
       x: bx + marginX,
-      y: Math.max(by + 64, by + sh - h - dockReserve),
+      y: Math.max(by + 64, by + sh - visibleH - dockReserve) - OVERLAY_TOP_GUTTER,
       width: w,
-      height: h
+      height: visibleH + OVERLAY_TOP_GUTTER
     };
   }
 
   const w = 396;
-  const h = Math.min(542, Math.max(440, sh - dockReserve - 84));
+  const visibleH = Math.min(542, Math.max(440, sh - dockReserve - 84));
   const nonOverlapLeft = bx + Math.min(marginX + 348, Math.round(sw * 0.24));
-  const y = Math.max(by + 66, by + sh - h - dockReserve);
-  return { x: nonOverlapLeft, y, width: w, height: h };
+  const y = Math.max(by + 66, by + sh - visibleH - dockReserve) - OVERLAY_TOP_GUTTER;
+  return { x: nonOverlapLeft, y, width: w, height: visibleH + OVERLAY_TOP_GUTTER };
 }
 
 function createAiWindow(showImmediately = true) {
@@ -761,9 +846,10 @@ function createAiWindow(showImmediately = true) {
     }
   });
 
+  aiWindow.setBounds(bounds);
   const pinTop = config.ai ? config.ai.alwaysOnTop !== false : true;
   aiWindow.setAlwaysOnTop(pinTop, 'floating');
-  guardFramelessOverlay(aiWindow, false);
+  guardFramelessOverlay(aiWindow, false, OVERLAY_TOP_GUTTER);
 
   aiWindow.webContents.on('did-finish-load', () => {
     applyOverlayWindowStyle(aiWindow, false);
@@ -797,6 +883,7 @@ async function setAiWindowMode(nextMode) {
     createAiWindow(true);
   } else {
     aiWindow.setBounds(getAiBoundsForMode(mode));
+    applyClippedOverlayShape(aiWindow);
     await applyOverlayWindowStyle(aiWindow, false);
     if (!aiWindow.isVisible()) aiWindow.show();
     if (mode === 'expanded') aiWindow.focus();
@@ -838,15 +925,9 @@ function toggleLauncher() {
   if (launcherWindow.isVisible()) {
     launcherWindow.hide();
   } else {
-    const primary = screen.getPrimaryDisplay();
-    const w = 740;
-    const h = 520;
-    launcherWindow.setBounds({
-      x: Math.round(primary.bounds.x + (primary.bounds.width - w) / 2),
-      y: Math.round(primary.bounds.y + primary.bounds.height * 0.18),
-      width: w,
-      height: h
-    });
+    launcherWindow.setBounds(getLauncherBounds());
+    applyClippedOverlayShape(launcherWindow);
+    applyOverlayWindowStyle(launcherWindow, false);
     launcherWindow.show();
     launcherWindow.focus();
     launcherWindow.webContents.send('aura:launcher-shown');
@@ -1453,6 +1534,11 @@ function registerIpc() {
     broadcastClipboard();
     return clipboardHistory;
   });
+  ipcMain.handle('aura:clipboard-delete', (_e, id) => {
+    clipboardHistory = clipboardHistory.filter((c) => c.id !== id);
+    broadcastClipboard();
+    return clipboardHistory;
+  });
   ipcMain.handle('aura:clipboard-clear', () => {
     clipboardHistory = clipboardHistory.filter((c) => c.pinned);
     broadcastClipboard();
@@ -1579,6 +1665,20 @@ function registerIpc() {
 
   ipcMain.handle('aura:ai-chat', async (event, payload) => {
     return handleCloudAiChat(event.sender, payload || {});
+  });
+
+  ipcMain.handle('aura:ai-run-prompt', async (_e, promptText) => {
+    const clean = String(promptText || '').trim();
+    if (!clean) return { ok: false };
+    await openAiWindowExpanded();
+    if (aiWindow && !aiWindow.isDestroyed()) {
+      if (aiWindow.webContents.isLoading()) {
+        await new Promise((resolve) => aiWindow.webContents.once('did-finish-load', resolve));
+      }
+      aiWindow.webContents.send('aura:ai-external-prompt', clean);
+      return { ok: true };
+    }
+    return { ok: false };
   });
 
   ipcMain.handle('aura:rescan-apps', async () => {
@@ -2007,7 +2107,7 @@ async function pollTelemetry() {
   try {
     const tel = await nativeBridge.call('get_telemetry', { parentPid: process.pid });
     if (Array.isArray(tel.openWindows)) {
-      for (const w of tel.openWindows.slice(0, 6)) {
+      for (const w of tel.openWindows.slice(0, 12)) {
         if (w.exePath) w.iconDataUrl = await resolveIconDataUrl(w.exePath);
       }
     }
@@ -2023,6 +2123,24 @@ app.on('second-instance', () => createControlWindow());
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
   loadConfig();
+
+  // Heal mismatched scene/preset combinations saved before preset->scene sync
+  const scenePresetExpect = {
+    deep_focus: 'focus_creator',
+    gaming_boost: 'cyber_cockpit',
+    cinema_lounge: 'minimal_zen',
+    creator_full: 'studio_symmetric'
+  };
+  if (
+    config.activeScene &&
+    config.activeScene !== 'custom' &&
+    scenePresetExpect[config.activeScene] &&
+    config.activeLayoutPreset &&
+    config.activeLayoutPreset !== scenePresetExpect[config.activeScene]
+  ) {
+    config.activeScene = config.activeLayoutPreset === 'studio_symmetric' ? 'creator_full' : 'custom';
+    saveConfig();
+  }
 
   // One-time spatial geometry upgrade so legacy scattered/clipped widget layouts snap cleanly into place
   if (needsLayoutMigration) {
@@ -2083,9 +2201,18 @@ app.whenReady().then(async () => {
   } catch (_) {}
 
   screen.on('display-metrics-changed', () => {
-    if (capsuleWindow && !capsuleWindow.isDestroyed()) capsuleWindow.setBounds(getCapsuleBounds());
-    if (dockWindow && !dockWindow.isDestroyed()) dockWindow.setBounds(getDockBounds());
-    if (aiWindow && !aiWindow.isDestroyed()) aiWindow.setBounds(getAiBoundsForMode(aiWindowMode));
+    if (capsuleWindow && !capsuleWindow.isDestroyed()) {
+      capsuleWindow.setBounds(getCapsuleBounds());
+      applyClippedOverlayShape(capsuleWindow);
+    }
+    if (dockWindow && !dockWindow.isDestroyed()) {
+      dockWindow.setBounds(getDockBounds());
+      applyClippedOverlayShape(dockWindow);
+    }
+    if (aiWindow && !aiWindow.isDestroyed()) {
+      aiWindow.setBounds(getAiBoundsForMode(aiWindowMode));
+      applyClippedOverlayShape(aiWindow);
+    }
     if (desktopWindow && !desktopWindow.isDestroyed()) createDesktopWindow();
   });
 
@@ -2160,6 +2287,7 @@ app.whenReady().then(async () => {
       const capStyle = await applyOverlayWindowStyle(capsuleWindow, false, true);
       const dockStyle = await applyOverlayWindowStyle(dockWindow, false, true);
       const aiStyle = await applyOverlayWindowStyle(aiWindow, false, true);
+      const launcherStyle = await applyOverlayWindowStyle(launcherWindow, false, true);
 
       for (const w of [desktopWindow, capsuleWindow, dockWindow]) {
         if (w && !w.isDestroyed()) {
@@ -2218,7 +2346,14 @@ app.whenReady().then(async () => {
           desktop: deskStyle,
           capsule: capStyle,
           dock: dockStyle,
-          ai: aiStyle
+          ai: aiStyle,
+          launcher: launcherStyle
+        },
+        windowBounds: {
+          capsule: capsuleWindow && !capsuleWindow.isDestroyed() ? capsuleWindow.getBounds() : null,
+          dock: dockWindow && !dockWindow.isDestroyed() ? dockWindow.getBounds() : null,
+          ai: aiWindow && !aiWindow.isDestroyed() ? aiWindow.getBounds() : null,
+          launcher: launcherWindow && !launcherWindow.isDestroyed() ? launcherWindow.getBounds() : null
         },
         windowsOpen: {
           control: !!(controlWindow && !controlWindow.isDestroyed()),

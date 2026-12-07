@@ -229,6 +229,9 @@ namespace AuraDesktop
         [DllImport("dwmapi.dll")]
         private static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);
 
+        [DllImport("user32.dll")]
+        private static extern int GetWindowRgnBox(IntPtr hWnd, out RECT lprc);
+
         // ==================== Constants ====================
         private const int SW_HIDE = 0;
         private const int SW_SHOW = 5;
@@ -777,12 +780,13 @@ namespace AuraDesktop
                     mApp = pLower == "vlc" ? "VLC" : "YouTube";
                 }
 
-                if (list.Count < 8)
+                if (list.Count < 14)
                 {
                     list.Add(new Dictionary<string, object>
                     {
                         { "hwnd", hWnd.ToInt64().ToString() },
                         { "title", title },
+                        { "processName", procName },
                         { "appName", PrettifyProcessName(procName) },
                         { "exePath", exePath },
                         { "isMinimized", IsIconic(hWnd) },
@@ -1036,11 +1040,13 @@ namespace AuraDesktop
         {
             if (hwnd == IntPtr.Zero) return;
             try { SetWindowText(hwnd, ""); } catch { }
+            bool changed = false;
             int style = GetWindowLong(hwnd, GWL_STYLE);
             int newStyle = (style | WS_POPUP) & ~WS_STRIP_MASK;
             if (newStyle != style)
             {
                 SetWindowLong(hwnd, GWL_STYLE, newStyle);
+                changed = true;
             }
             int ex = GetWindowLong(hwnd, GWL_EXSTYLE);
             int newEx = (ex | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW;
@@ -1049,8 +1055,12 @@ namespace AuraDesktop
             if (newEx != ex)
             {
                 SetWindowLong(hwnd, GWL_EXSTYLE, newEx);
+                changed = true;
             }
-            SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            if (changed)
+            {
+                SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            }
         }
 
         private static Dictionary<string, object> PinWindowToDesktop(Dictionary<string, object> req)
@@ -1086,15 +1096,19 @@ namespace AuraDesktop
             if (req.ContainsKey("hwnd") && req["hwnd"] != null)
                 long.TryParse(req["hwnd"].ToString(), out hwndLong);
             bool noActivate = GetBool(req, "noActivate", true);
+            bool queryOnly = GetBool(req, "queryOnly", false);
 
             if (hwndLong == 0)
                 return new Dictionary<string, object> { { "ok", false } };
 
             IntPtr hwnd = new IntPtr(hwndLong);
-            EnforcePopupFrameless(hwnd, noActivate);
-            lock (_overlayGuardedWindows)
+            if (!queryOnly)
             {
-                _overlayGuardedWindows[hwnd] = noActivate;
+                EnforcePopupFrameless(hwnd, noActivate);
+                lock (_overlayGuardedWindows)
+                {
+                    _overlayGuardedWindows[hwnd] = noActivate;
+                }
             }
 
             if (GetBool(req, "stressNcActivate", false))
@@ -1104,6 +1118,10 @@ namespace AuraDesktop
                 SendMessage(hwnd, 0x0086, IntPtr.Zero, IntPtr.Zero);
             }
 
+            RECT rgnBox = new RECT();
+            int rgnType = 0;
+            try { rgnType = GetWindowRgnBox(hwnd, out rgnBox); } catch { }
+
             int verifyStyle = GetWindowLong(hwnd, GWL_STYLE);
             return new Dictionary<string, object>
             {
@@ -1111,7 +1129,14 @@ namespace AuraDesktop
                 { "hasCaption", (verifyStyle & WS_CAPTION) != 0 },
                 { "isPopup", (verifyStyle & WS_POPUP) != 0 },
                 { "styleHex", verifyStyle.ToString("X8") },
-                { "exStyleHex", GetWindowLong(hwnd, GWL_EXSTYLE).ToString("X8") }
+                { "exStyleHex", GetWindowLong(hwnd, GWL_EXSTYLE).ToString("X8") },
+                { "rgnType", rgnType },
+                { "rgnTop", rgnBox.Top },
+                { "rgnLeft", rgnBox.Left },
+                { "rgnRight", rgnBox.Right },
+                { "rgnBottom", rgnBox.Bottom },
+                { "rgnWidth", rgnBox.Right - rgnBox.Left },
+                { "rgnHeight", rgnBox.Bottom - rgnBox.Top }
             };
         }
 
@@ -1644,21 +1669,55 @@ namespace AuraDesktop
         }
 
         // ==================== Scan Apps & Extract Real Icons (incl. Steam .url!) ====================
-        private static string TryExtractIconBase64(string candidatePath)
+        private static string NormalizeIconPath(string rawPath)
         {
-            if (string.IsNullOrEmpty(candidatePath)) return null;
+            if (string.IsNullOrWhiteSpace(rawPath)) return "";
             try
             {
-                string cleanPath = candidatePath.Trim().Trim('"');
-                int commaIdx = cleanPath.LastIndexOf(',');
-                if (commaIdx > 2 && !File.Exists(cleanPath))
+                string s = Environment.ExpandEnvironmentVariables(rawPath.Trim().Trim('"'));
+                int commaIdx = s.LastIndexOf(',');
+                if (commaIdx >= 0)
                 {
-                    cleanPath = cleanPath.Substring(0, commaIdx).Trim();
+                    string tail = s.Substring(commaIdx + 1).Trim();
+                    int dummy;
+                    if (tail.Length > 0 && int.TryParse(tail, out dummy))
+                    {
+                        s = s.Substring(0, commaIdx).Trim().Trim('"');
+                    }
                 }
+                return s;
+            }
+            catch
+            {
+                return "";
+            }
+        }
+
+        private static string TryExtractIconBase64(string candidatePath)
+        {
+            string cleanPath = NormalizeIconPath(candidatePath);
+            if (string.IsNullOrEmpty(cleanPath)) return null;
+            try
+            {
                 string ext = Path.GetExtension(cleanPath).ToLowerInvariant();
-                // Never extract from .lnk or .url directly (produces ugly generic Windows shortcut paper icon)
+                // Never extract from .lnk or .url directly (produces Windows shortcut arrow overlay or generic sheet)
                 if (ext != ".exe" && ext != ".ico") return null;
                 if (!File.Exists(cleanPath)) return null;
+
+                if (ext == ".ico")
+                {
+                    try
+                    {
+                        using (Icon hiIco = new Icon(cleanPath, 128, 128))
+                        using (Bitmap bmp = hiIco.ToBitmap())
+                        using (MemoryStream ms = new MemoryStream())
+                        {
+                            bmp.Save(ms, ImageFormat.Png);
+                            return "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
+                        }
+                    }
+                    catch { }
+                }
 
                 using (Icon ico = Icon.ExtractAssociatedIcon(cleanPath))
                 {
@@ -1756,16 +1815,26 @@ namespace AuraDesktop
                             iconLoc = ParseUrlShortcutIcon(file);
                         }
 
-                        string nativeIconUrl = TryExtractIconBase64(!string.IsNullOrEmpty(iconLoc) ? iconLoc : (File.Exists(target) ? target : file));
-                        if (nativeIconUrl == null) nativeIconUrl = TryExtractIconBase64(file);
+                        string cleanIconLoc = NormalizeIconPath(iconLoc);
+                        string cleanTarget = NormalizeIconPath(target);
+                        string bestIconSource = (!string.IsNullOrEmpty(cleanIconLoc) && File.Exists(cleanIconLoc))
+                            ? cleanIconLoc
+                            : ((!string.IsNullOrEmpty(cleanTarget) && File.Exists(cleanTarget)) ? cleanTarget : file);
+
+                        string nativeIconUrl = TryExtractIconBase64(bestIconSource);
+                        if (nativeIconUrl == null && !string.Equals(bestIconSource, cleanTarget, StringComparison.OrdinalIgnoreCase))
+                        {
+                            nativeIconUrl = TryExtractIconBase64(cleanTarget);
+                        }
 
                         string category = GuessCategory(name, target, kind);
                         desktopItems.Add(new Dictionary<string, object>
                         {
                             { "name", name },
                             { "path", file },
-                            { "targetPath", target },
-                            { "iconLocation", iconLoc },
+                            { "targetPath", !string.IsNullOrEmpty(cleanTarget) ? cleanTarget : target },
+                            { "iconLocation", cleanIconLoc },
+                            { "iconSourcePath", bestIconSource },
                             { "iconDataUrl", nativeIconUrl },
                             { "kind", kind },
                             { "category", category },
@@ -1779,7 +1848,8 @@ namespace AuraDesktop
                             {
                                 { "name", name },
                                 { "launchPath", file },
-                                { "iconSourcePath", !string.IsNullOrEmpty(iconLoc) ? iconLoc : (File.Exists(target) ? target : file) },
+                                { "targetPath", !string.IsNullOrEmpty(cleanTarget) ? cleanTarget : target },
+                                { "iconSourcePath", bestIconSource },
                                 { "iconDataUrl", nativeIconUrl },
                                 { "category", category },
                                 { "fromDesktop", true }
@@ -1821,12 +1891,18 @@ namespace AuraDesktop
                             continue;
 
                         seenNames.Add(name);
-                        string iconUrl = apps.Count < 65 ? TryExtractIconBase64(File.Exists(target) ? target : lnk) : null;
+                        string cleanIconLoc = NormalizeIconPath(iconLoc);
+                        string cleanTarget = NormalizeIconPath(target);
+                        string bestIconSource = (!string.IsNullOrEmpty(cleanIconLoc) && File.Exists(cleanIconLoc))
+                            ? cleanIconLoc
+                            : ((!string.IsNullOrEmpty(cleanTarget) && File.Exists(cleanTarget)) ? cleanTarget : lnk);
+                        string iconUrl = apps.Count < 85 ? TryExtractIconBase64(bestIconSource) : null;
                         apps.Add(new Dictionary<string, object>
                         {
                             { "name", name },
                             { "launchPath", lnk },
-                            { "iconSourcePath", File.Exists(target) ? target : lnk },
+                            { "targetPath", !string.IsNullOrEmpty(cleanTarget) ? cleanTarget : target },
+                            { "iconSourcePath", bestIconSource },
                             { "iconDataUrl", iconUrl },
                             { "category", GuessCategory(name, target, "shortcut") },
                             { "fromDesktop", false }

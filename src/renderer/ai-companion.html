@@ -15,9 +15,12 @@
     .ai-stage {
       width: 100%;
       height: 100%;
-      padding: 6px;
+      padding: 54px 6px 6px;
       display: flex;
       flex-direction: column;
+    }
+    body.pill-mode .ai-stage {
+      padding: 52px 4px 4px;
     }
 
     /* ==================== Compact Desktop Pill Mode ==================== */
@@ -791,7 +794,7 @@
             <button id="clearKeyBtn" class="key-icon-mini" title="מחק מפתח שמור"></button>
           </div>
           <div class="key-input-row">
-            <input type="text" id="customModelInput" class="key-input" placeholder="מודל (אופציונלי, למשל gpt-4o)" />
+            <input type="text" id="customModelInput" class="key-input" placeholder="Model ID (optional, e.g. gpt-4o-mini)" />
             <button id="saveKeyBtn" class="key-save-btn">שמור ובדוק</button>
           </div>
           <div id="keyTestFeedback" class="key-test-feedback"></div>
@@ -865,12 +868,12 @@
     let streamingBubbleEl = null;
 
     const PROVIDER_META = {
-      pollinations: { badge: 'AURA FREE CLOUD • NO KEY', url: '', modelHint: '', keyField: '' },
-      gemini: { badge: 'GOOGLE GEMINI • API KEY', url: 'https://aistudio.google.com/apikey', modelHint: 'מודל (למשל gemini-2.5-flash)', keyField: 'geminiKey', hasProp: 'hasGeminiKey' },
-      openai: { badge: 'OPENAI • API KEY', url: 'https://platform.openai.com/api-keys', modelHint: 'מודל (ברירת מחדל: gpt-4o-mini)', keyField: 'openaiKey', hasProp: 'hasOpenaiKey' },
-      anthropic: { badge: 'ANTHROPIC CLAUDE • API KEY', url: 'https://console.anthropic.com/settings/keys', modelHint: 'מודל (claude-3-7-sonnet-latest)', keyField: 'anthropicKey', hasProp: 'hasAnthropicKey' },
-      groq: { badge: 'GROQ CLOUD • API KEY', url: 'https://console.groq.com/keys', modelHint: 'מודל (llama-3.3-70b-versatile)', keyField: 'groqKey', hasProp: 'hasGroqKey' },
-      openrouter: { badge: 'OPENROUTER • API KEY', url: 'https://openrouter.ai/keys', modelHint: 'מודל (למשל openai/gpt-4o)', keyField: 'openrouterKey', hasProp: 'hasOpenrouterKey' }
+      pollinations: { shortName: 'FREE CLOUD', url: '', modelHint: '', keyField: '' },
+      gemini: { shortName: 'GEMINI', url: 'https://aistudio.google.com/apikey', modelHint: 'Model ID (optional, e.g. gemini-2.5-flash)', keyField: 'geminiKey', hasProp: 'hasGeminiKey' },
+      openai: { shortName: 'OPENAI', url: 'https://platform.openai.com/api-keys', modelHint: 'Model ID (optional, default: gpt-4o-mini)', keyField: 'openaiKey', hasProp: 'hasOpenaiKey' },
+      anthropic: { shortName: 'CLAUDE', url: 'https://console.anthropic.com/settings/keys', modelHint: 'Model ID (optional, claude-3-7-sonnet-latest)', keyField: 'anthropicKey', hasProp: 'hasAnthropicKey' },
+      groq: { shortName: 'GROQ', url: 'https://console.groq.com/keys', modelHint: 'Model ID (optional, llama-3.3-70b-versatile)', keyField: 'groqKey', hasProp: 'hasGroqKey' },
+      openrouter: { shortName: 'OPENROUTER', url: 'https://openrouter.ai/keys', modelHint: 'Model ID (optional, e.g. openai/gpt-4o)', keyField: 'openrouterKey', hasProp: 'hasOpenrouterKey' }
     };
 
     function applyWindowMode(mode) {
@@ -894,10 +897,13 @@
 
     function syncDirectorUi() {
       document.querySelectorAll('#directorPresets .preset-chip').forEach((btn) => {
-        if (btn.dataset.preset) {
-          btn.classList.toggle('active', btn.dataset.preset === activePresetId && activeSceneId === 'creator_full');
-        } else if (btn.dataset.scene) {
+        if (btn.dataset.scene) {
           btn.classList.toggle('active', btn.dataset.scene === activeSceneId);
+        } else if (btn.dataset.preset) {
+          const matchPreset =
+            btn.dataset.preset === activePresetId &&
+            (activeSceneId === 'custom' || (activeSceneId === 'creator_full' && btn.dataset.preset === 'studio_symmetric'));
+          btn.classList.toggle('active', matchPreset);
         }
       });
       aiUndoBtn.classList.toggle('visible', !!canUndo);
@@ -920,6 +926,7 @@
         const st = await window.aura.applyLayoutPreset(pid);
         if (st) {
           activePresetId = st.config?.activeLayoutPreset || pid;
+          activeSceneId = st.config?.activeScene || (pid === 'studio_symmetric' ? 'creator_full' : 'custom');
           canUndo = !!st.canUndoAi;
           syncDirectorUi();
         }
@@ -931,6 +938,7 @@
       const res = await window.aura.undoAiAction();
       if (res && res.state) {
         activePresetId = res.state.config?.activeLayoutPreset || 'custom';
+        activeSceneId = res.state.config?.activeScene || 'custom';
         canUndo = !!res.state.canUndoAi;
         syncDirectorUi();
       }
@@ -942,10 +950,13 @@
       const hasKey = meta.hasProp ? !!aiSettings[meta.hasProp] : false;
       const masked = (aiSettings.maskedKeys && aiSettings.maskedKeys[prov]) || '';
 
-      providerBadge.textContent =
-        prov !== 'pollinations' && aiSettings.customModel
-          ? `${prov.toUpperCase()} • ${aiSettings.customModel.toUpperCase()}`
-          : meta.badge;
+      if (prov === 'pollinations') {
+        providerBadge.textContent = 'FREE CLOUD • READY';
+      } else if (aiSettings.customModel) {
+        providerBadge.textContent = `${meta.shortName} • ${aiSettings.customModel.toUpperCase()}`;
+      } else {
+        providerBadge.textContent = hasKey ? `${meta.shortName} • CONNECTED` : `${meta.shortName} • NO KEY`;
+      }
       aiPinBtn.classList.toggle('active', !!aiSettings.alwaysOnTop);
       apiKeyDot.classList.toggle('live', prov === 'pollinations' || hasKey);
 
@@ -957,8 +968,8 @@
         keyConfigBox.classList.remove('visible');
       } else {
         keyConfigBox.classList.add('visible');
-        keyStatusText.textContent = hasKey ? `מפתח שמור (${masked})` : 'הזן מפתח API לספק זה:';
-        apiKeyInput.placeholder = hasKey ? `${masked} (הדבק חדש להחלפה)` : 'Paste API Key...';
+        keyStatusText.textContent = hasKey ? `מפתח פעיל ושמור: ${masked}` : 'הזן מפתח API לספק זה:';
+        apiKeyInput.placeholder = hasKey ? `${masked} • Saved (paste new to replace)` : 'Paste API Key...';
         customModelInput.placeholder = meta.modelHint || 'Model ID (optional)';
         if (document.activeElement !== customModelInput) {
           customModelInput.value = aiSettings.customModel || '';
@@ -1056,6 +1067,13 @@
     async function sendUserMessage(rawText) {
       const text = (rawText ?? chatInput.value).trim();
       if (!text || activeReqId) return;
+
+      const curProv = aiSettings.provider || 'pollinations';
+      const curMeta = PROVIDER_META[curProv] || PROVIDER_META.pollinations;
+      if (curProv === 'pollinations' || (curMeta.hasProp && aiSettings[curMeta.hasProp])) {
+        settingsDrawer.classList.remove('open');
+        aiSettingsBtn.classList.remove('active');
+      }
 
       window.AuraUI.sfx.tap();
       chatInput.value = '';
@@ -1262,6 +1280,10 @@
         window.AuraUI.sfx.world();
         keyTestFeedback.classList.remove('err');
         keyTestFeedback.textContent = `מחובר בהצלחה (${testRes.modelLabel})`;
+        setTimeout(() => {
+          settingsDrawer.classList.remove('open');
+          aiSettingsBtn.classList.remove('active');
+        }, 850);
       } else {
         keyTestFeedback.classList.add('err');
         keyTestFeedback.textContent = testRes?.error || 'המפתח נשמר אך הבדיקה נכשלה';
@@ -1283,6 +1305,13 @@
       if (data && data.mode) applyWindowMode(data.mode);
       if (!document.body.classList.contains('pill-mode')) {
         chatInput.focus();
+      }
+    });
+
+    window.aura.onExternalAiPrompt((promptText) => {
+      if (promptText && typeof promptText === 'string') {
+        applyWindowMode('expanded');
+        sendUserMessage(promptText);
       }
     });
 

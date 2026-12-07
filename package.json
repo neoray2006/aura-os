@@ -1,6 +1,6 @@
 {
   "name": "aura-desktop",
-  "version": "1.0.0",
+  "version": "2.5.0",
   "description": "Aura Desktop — All-in-One Windows Aesthetic & UI Suite (Dock, Widgets, Icons, Taskbar, Live Wallpapers & Spotlight Launcher)",
   "main": "src/main/main.js",
   "scripts": {

@@ -168,11 +168,22 @@
   document.getElementById('dockOpenWinsToggle').onchange = (e) =>
     window.aura.updateConfig({ dock: { showOpenWindows: e.target.checked } });
 
-  document.getElementById('dockSizeRange').onchange = (e) =>
-    window.aura.updateConfig({ dock: { iconSize: Number(e.target.value) } });
+  let dockRangeTimer = null;
+  document.getElementById('dockSizeRange').oninput = (e) => {
+    const val = Number(e.target.value);
+    clearTimeout(dockRangeTimer);
+    dockRangeTimer = setTimeout(() => {
+      window.aura.updateConfig({ dock: { iconSize: val } });
+    }, 45);
+  };
 
-  document.getElementById('dockMagRange').onchange = (e) =>
-    window.aura.updateConfig({ dock: { magnification: Number(e.target.value) / 100 } });
+  document.getElementById('dockMagRange').oninput = (e) => {
+    const val = Number(e.target.value) / 100;
+    clearTimeout(dockRangeTimer);
+    dockRangeTimer = setTimeout(() => {
+      window.aura.updateConfig({ dock: { magnification: val } });
+    }, 45);
+  };
 
   document.getElementById('dockDodgeToggle').onchange = (e) =>
     window.aura.updateConfig({ dock: { autoDodgeMaximized: e.target.checked } });
@@ -374,8 +385,11 @@
   // ==================== Aura AI Spatial Director Studio Controls ====================
   const SCHEMATIC_BLOCKS = {
     studio_symmetric: [
-      { l: '6%', t: '14%', w: '20%', h: '34%', accent: false },
-      { l: '6%', t: '54%', w: '15%', h: '10%', accent: false },
+      { l: '6%', t: '14%', w: '19%', h: '30%', accent: false },
+      { l: '6%', t: '48%', w: '15%', h: '9%', accent: false },
+      { l: '6%', t: '61%', w: '19%', h: '21%', accent: false },
+      { l: '53%', t: '14%', w: '18%', h: '24%', accent: true },
+      { l: '53%', t: '42%', w: '18%', h: '22%', accent: false },
       { l: '74%', t: '14%', w: '20%', h: '20%', accent: true },
       { l: '74%', t: '38%', w: '20%', h: '20%', accent: false },
       { l: '74%', t: '62%', w: '20%', h: '22%', accent: true }
@@ -757,12 +771,19 @@
     const nameEl = document.getElementById('userNameField');
     if (document.activeElement !== nameEl) nameEl.value = cfg.widgets.clock.greetingName || '';
 
+    const citySel = document.getElementById('cityField');
+    if (citySel && cfg.weather?.city) {
+      const matchOpt = Array.from(citySel.options).find((o) => o.value.startsWith(cfg.weather.city + '|'));
+      if (matchOpt) citySel.value = matchOpt.value;
+    }
+
     document.getElementById('liveShaderToggle').checked = !!cfg.wallpaper.liveEnabled;
     document.querySelectorAll('#shaderTabs .pill-tab').forEach((b) => {
       b.classList.toggle('active', b.dataset.wp === cfg.wallpaper.preset);
     });
     document.getElementById('shaderSpeed').value = Math.round((cfg.wallpaper.speed ?? 1.0) * 100);
 
+    window.AuraUI.syncAllRanges();
     if (st.telemetry) updateRailTelemetry(st.telemetry);
   }
 

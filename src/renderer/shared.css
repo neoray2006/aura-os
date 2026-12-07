@@ -273,3 +273,13 @@ body.light-mode .aura-switch input:checked + .aura-switch-track::before {
 .aura-switch input:checked + .aura-switch-track::before {
   transform: translateX(20px);
 }
+
+/* Live Filled Progress Track for Range Sliders */
+input[type="range"] {
+  background: linear-gradient(
+    var(--range-dir, 90deg),
+    var(--accent) 0%,
+    var(--accent2) var(--range-pct, 50%),
+    rgba(148, 163, 184, 0.24) var(--range-pct, 50%)
+  ) !important;
+}

@@ -284,6 +284,7 @@ function computeSmartLayoutPatch(presetId, config, bounds) {
   return {
     layoutVersion: 5,
     activeLayoutPreset: id,
+    activeScene: id === 'studio_symmetric' ? 'creator_full' : 'custom',
     widgets: widgetsPatch,
     desktop: desktopPatch
   };
