@@ -1118,7 +1118,10 @@
       <div class="grip-indicator"></div>
       <div class="bento-top-bar">
         <span class="mono-tag" style="color:var(--accent);">SYS.CORE // PULSE</span>
-        <span id="uptimeBadge" class="mono-tag" style="color:var(--text-muted);">UP 00H 00M</span>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span id="uptimeBadge" class="mono-tag" style="color:var(--text-muted);">UP 00H 00M</span>
+          <button id="openPerfFromWidgetBtn" class="mini-pill-action" title="פתח מעבדת שיפור ביצועים (Alt+O)">שפר ביצועים</button>
+        </div>
       </div>
       <div class="spline-box">
         <canvas id="cpuSplineCanvas" width="302" height="54"></canvas>
@@ -1253,6 +1256,7 @@
     let lastIgnore = true;
     let audioPeak = 0;
     let smoothAudio = 0;
+    let fgMaximized = false;
     let cpuHistory = Array(38).fill(12);
     let lastWeatherKey = '';
 
@@ -1322,12 +1326,20 @@
     syncWpSize();
 
     const wpAnimator = window.AuraUI.createWallpaperAnimator(wpCanvas, () => ({
-      enabled: !!(appState && appState.config.wallpaper.liveEnabled),
+      enabled:
+        !!(appState && appState.config.wallpaper.liveEnabled) &&
+        !(appState?.config?.optimizer?.autoGamingGuard !== false && fgMaximized),
       preset: appState?.config?.wallpaper?.preset || 'aether',
       speed: appState?.config?.wallpaper?.speed ?? 1.0,
       audioPeak: smoothAudio
     }));
     wpAnimator.start();
+
+    document.getElementById('openPerfFromWidgetBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      window.AuraUI.sfx.tap();
+      window.aura.openOptimizerWindow();
+    });
 
     // Click-through forwarding
     function setIgnore(ig) {
@@ -2342,6 +2354,7 @@
 
     function syncAll(st) {
       appState = st;
+      fgMaximized = !!(st?.telemetry?.foregroundMaximized);
       if (Array.isArray(st.clipboardHistory)) clipItems = st.clipboardHistory;
       window.AuraUI.applyThemeVars(st.effectiveTheme, st.config);
       layoutObjects();
@@ -2367,6 +2380,7 @@
     });
     window.aura.onTelemetry((tel) => {
       if (appState) appState.telemetry = tel;
+      fgMaximized = !!(tel && tel.foregroundMaximized);
       renderTelemetry(tel);
     });
     window.aura.onStateUpdate((st) => syncAll(st));

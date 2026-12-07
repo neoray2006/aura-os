@@ -55,7 +55,13 @@ window.AuraUI = (function () {
     star: `<path d="M12 3.2l2.6 5.4 6 .8-4.3 4.2 1 5.9L12 16.7l-5.3 2.8 1-5.9L3.4 9.4l6-.8L12 3.2z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>`,
     globe: `<circle cx="12" cy="12" r="8.8" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 12h17M12 3.2c2.4 2.4 3.7 5.5 3.7 8.8s-1.3 6.4-3.7 8.8c-2.4-2.4-3.7-5.5-3.7-8.8S9.6 5.6 12 3.2z" stroke="currentColor" stroke-width="1.6"/>`,
     zap: `<path d="M13 2.8L4.8 13.2h6.4L10.4 21.2l8.8-10.8h-6.4L13 2.8z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>`,
-    brightness: `<circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-width="1.7"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>`
+    brightness: `<circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-width="1.7"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>`,
+    gauge: `<path d="M4.2 18.5a9 9 0 1 1 15.6 0" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/><path d="M12 13l4.2-4.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="13" r="1.8" fill="currentColor"/>`,
+    cpu: `<rect x="6.5" y="6.5" width="11" height="11" rx="2.2" stroke="currentColor" stroke-width="1.7"/><rect x="9.5" y="9.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.5"/><path d="M9 3.5v3M15 3.5v3M9 17.5v3M15 17.5v3M3.5 9h3M3.5 15h3M17.5 9h3M17.5 15h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`,
+    shield: `<path d="M12 3.2l7.5 3.1v5.3c0 4.8-3.2 8.2-7.5 9.4-4.3-1.2-7.5-4.6-7.5-9.4V6.3L12 3.2z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 12.2l2.1 2.1 4.1-4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`,
+    hardDrive: `<rect x="3" y="6" width="18" height="12" rx="2.8" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 13h17" stroke="currentColor" stroke-width="1.5" opacity="0.55"/><circle cx="7.5" cy="15.5" r="1" fill="currentColor"/><circle cx="11" cy="15.5" r="1" fill="currentColor"/>`,
+    activity: `<path d="M3 12h3.8l2.6-6.5 4.4 13 2.8-6.5H21" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`,
+    leaf: `<path d="M19.5 4.5C12 4.5 6 8.5 5 16c-.2 1.5.5 3 2 3.5 7.5-1 11.5-7 12.5-15z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M5.5 18.5L13 11" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>`
   };
 
   function icon(name, size = 17, extraClass = '') {

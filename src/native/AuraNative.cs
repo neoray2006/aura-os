@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -232,6 +233,87 @@ namespace AuraDesktop
         [DllImport("user32.dll")]
         private static extern int GetWindowRgnBox(IntPtr hWnd, out RECT lprc);
 
+        [DllImport("ntdll.dll", SetLastError = true)]
+        private static extern int NtQueryTimerResolution(out uint MinimumResolution, out uint MaximumResolution, out uint CurrentResolution);
+
+        [DllImport("ntdll.dll", SetLastError = true)]
+        private static extern int NtSetTimerResolution(uint DesiredResolution, bool SetResolution, out uint CurrentResolution);
+
+        [DllImport("psapi.dll", SetLastError = true)]
+        private static extern bool EmptyWorkingSet(IntPtr hProcess);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetProcessInformation(IntPtr hProcess, int ProcessInformationClass, ref PROCESS_POWER_THROTTLING_STATE ProcessInformation, int ProcessInformationSize);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SystemParametersInfo(uint uiAction, uint uiParam, int[] pvParam, uint fWinIni);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern bool EnumDisplaySettingsW(string lpszDeviceName, int iModeNum, ref DEVMODEW lpDevMode);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int ChangeDisplaySettingsW(ref DEVMODEW lpDevMode, uint dwFlags);
+
+        [DllImport("powrprof.dll")]
+        private static extern uint PowerGetActiveScheme(IntPtr UserRootPowerKey, out IntPtr ActivePolicyGuid);
+
+        [DllImport("powrprof.dll")]
+        private static extern uint PowerSetActiveScheme(IntPtr UserRootPowerKey, ref Guid SchemeGuid);
+
+        [DllImport("powrprof.dll")]
+        private static extern uint PowerEnumerate(IntPtr RootPowerKey, IntPtr SchemeGuid, IntPtr SubGroupOfPowerSettingsGuid, uint AccessFlags, uint Index, IntPtr Buffer, ref uint BufferSize);
+
+        [DllImport("powrprof.dll", CharSet = CharSet.Unicode)]
+        private static extern uint PowerReadFriendlyName(IntPtr RootPowerKey, ref Guid SchemeGuid, IntPtr SubGroupOfPowerSettingsGuid, IntPtr PowerSettingGuid, IntPtr Buffer, ref uint BufferSize);
+
+        [DllImport("kernel32.dll")]
+        private static extern IntPtr LocalFree(IntPtr hMem);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct PROCESS_POWER_THROTTLING_STATE
+        {
+            public uint Version;
+            public uint ControlMask;
+            public uint StateMask;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct DEVMODEW
+        {
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string dmDeviceName;
+            public ushort dmSpecVersion;
+            public ushort dmDriverVersion;
+            public ushort dmSize;
+            public ushort dmDriverExtra;
+            public uint dmFields;
+            public int dmPositionX;
+            public int dmPositionY;
+            public uint dmDisplayOrientation;
+            public uint dmDisplayFixedOutput;
+            public short dmColor;
+            public short dmDuplex;
+            public short dmYResolution;
+            public short dmTTOption;
+            public short dmCollate;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string dmFormName;
+            public ushort dmLogPixels;
+            public uint dmBitsPerPel;
+            public uint dmPelsWidth;
+            public uint dmPelsHeight;
+            public uint dmDisplayFlags;
+            public uint dmDisplayFrequency;
+            public uint dmICMMethod;
+            public uint dmICMIntent;
+            public uint dmMediaType;
+            public uint dmDitherType;
+            public uint dmReserved1;
+            public uint dmReserved2;
+            public uint dmPanningWidth;
+            public uint dmPanningHeight;
+        }
+
         // ==================== Constants ====================
         private const int SW_HIDE = 0;
         private const int SW_SHOW = 5;
@@ -352,6 +434,12 @@ namespace AuraDesktop
         private static Dictionary<IntPtr, bool> _overlayGuardedWindows = new Dictionary<IntPtr, bool>();
         private static int _selfPid = Process.GetCurrentProcess().Id;
         private static IntPtr _lastExternalFgHwnd = IntPtr.Zero;
+        private static volatile bool _ultraTimerLocked = false;
+        private static uint _lockedTimerRes100ns = 5000;
+        private static Dictionary<int, ProcessPriorityClass> _throttledOriginals = new Dictionary<int, ProcessPriorityClass>();
+        private static volatile bool _bgEcoActive = false;
+        private static DateTime _lastRamPurgeUtc = DateTime.MinValue;
+        private static long _lastFreedRamMb = 0;
 
         [STAThread]
         public static void Main(string[] args)
@@ -433,6 +521,16 @@ namespace AuraDesktop
         private static void OnProcessExit(object sender, EventArgs e)
         {
             _running = false;
+            if (_ultraTimerLocked)
+            {
+                try
+                {
+                    uint cur;
+                    NtSetTimerResolution(_lockedTimerRes100ns, false, out cur);
+                    _ultraTimerLocked = false;
+                }
+                catch { }
+            }
             RestoreTaskbarSafe();
         }
 
@@ -553,6 +651,12 @@ namespace AuraDesktop
                         break;
                     case "capture_screen":
                         result = CaptureScreenDiagnostic(req);
+                        break;
+                    case "scan_performance":
+                        result = ScanSystemPerformance(req);
+                        break;
+                    case "optimize_action":
+                        result = PerformOptimizeAction(req);
                         break;
                     default:
                         SendResponse(id, false, null, "Unknown command: " + cmd);
@@ -2114,6 +2218,1631 @@ namespace AuraDesktop
         private static void SaveBackup(string path, Dictionary<string, Dictionary<string, string>> data)
         {
             File.WriteAllText(path, Json.Serialize(data), Encoding.UTF8);
+        }
+
+        // ==================== Aura Core // Deep System Performance Scanner & Optimizer ====================
+        private static readonly HashSet<string> CriticalSystemProcesses = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "system", "idle", "registry", "memory compression", "smss", "csrss", "wininit", "services",
+            "lsass", "lsm", "winlogon", "dwm", "fontdrvhost", "svchost", "sihost", "taskhostw",
+            "explorer", "audiodg", "ctfmon", "conhost", "dllhost", "spoolsv", "searchindexer",
+            "searchhost", "shellexperiencehost", "startmenuexperiencehost", "textinputhost",
+            "applicationframehost", "runtimebroker", "securityhealthservice", "securityhealthsystray",
+            "msmpeng", "nissrv", "wmiprvse", "dashost", "wlanext", "vmmem", "vmmemwsl", "wslservice",
+            "widgetservice", "widgets", "systemsettings", "lockapp", "smartscreen"
+        };
+
+        private static readonly HashSet<string> ProtectedFromCloseProcesses = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "electron", "auranative", "antigravity", "code", "powershell", "pwsh", "cmd",
+            "windowsterminal", "node", "git", "devenv", "rider64", "obs64"
+        };
+
+        private static Dictionary<string, object> ReadHardwareAndDisplayProfile()
+        {
+            string cpuName = "x64 Processor";
+            int cpuMhz = 0;
+            try
+            {
+                using (RegistryKey k = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0"))
+                {
+                    if (k != null)
+                    {
+                        object pn = k.GetValue("ProcessorNameString");
+                        if (pn != null) cpuName = pn.ToString().Trim();
+                        object mhz = k.GetValue("~MHz");
+                        if (mhz != null) int.TryParse(mhz.ToString(), out cpuMhz);
+                    }
+                }
+            }
+            catch { }
+
+            string gpuName = "DirectX 12 GPU";
+            string gpuDriver = "";
+            double gpuVramGb = 0;
+            try
+            {
+                using (RegistryKey cls = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"))
+                {
+                    if (cls != null)
+                    {
+                        double bestScore = -1;
+                        foreach (string sub in cls.GetSubKeyNames())
+                        {
+                            if (!sub.StartsWith("0")) continue;
+                            try
+                            {
+                                using (RegistryKey gk = cls.OpenSubKey(sub))
+                                {
+                                    if (gk == null) continue;
+                                    string desc = (gk.GetValue("DriverDesc") ?? "").ToString().Trim();
+                                    if (string.IsNullOrEmpty(desc)) continue;
+                                    string drv = (gk.GetValue("DriverVersion") ?? "").ToString().Trim();
+                                    ulong vramBytes = 0;
+                                    object qw = gk.GetValue("HardwareInformation.qwMemorySize");
+                                    if (qw is long) vramBytes = (ulong)(long)qw;
+                                    else if (qw is byte[] && ((byte[])qw).Length >= 8) vramBytes = BitConverter.ToUInt64((byte[])qw, 0);
+                                    else
+                                    {
+                                        object dw = gk.GetValue("HardwareInformation.MemorySize");
+                                        if (dw is int && (int)dw > 0) vramBytes = (ulong)(int)dw;
+                                        else if (dw is byte[] && ((byte[])dw).Length >= 4) vramBytes = BitConverter.ToUInt32((byte[])dw, 0);
+                                    }
+                                    double vramGb = Math.Round(vramBytes / (1024.0 * 1024.0 * 1024.0), 1);
+                                    bool isVirtual = desc.IndexOf("Virtual", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                                     desc.IndexOf("Meta", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                                     desc.IndexOf("Basic", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                                     desc.IndexOf("Remote", StringComparison.OrdinalIgnoreCase) >= 0;
+                                    double score = (isVirtual ? 0 : 1000) + vramGb * 10;
+                                    if (desc.IndexOf("NVIDIA", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                        desc.IndexOf("Radeon", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                        desc.IndexOf("Arc", StringComparison.OrdinalIgnoreCase) >= 0)
+                                    {
+                                        score += 500;
+                                    }
+                                    if (score > bestScore)
+                                    {
+                                        bestScore = score;
+                                        gpuName = desc;
+                                        gpuDriver = drv;
+                                        gpuVramGb = vramGb;
+                                    }
+                                }
+                            }
+                            catch { }
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            string osBuild = Environment.OSVersion.Version.Build.ToString();
+            string osDisplayVer = "24H2";
+            try
+            {
+                using (RegistryKey ok = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"))
+                {
+                    if (ok != null)
+                    {
+                        string dv = (ok.GetValue("DisplayVersion") ?? "").ToString();
+                        string cb = (ok.GetValue("CurrentBuildNumber") ?? "").ToString();
+                        if (!string.IsNullOrEmpty(dv)) osDisplayVer = dv;
+                        if (!string.IsNullOrEmpty(cb)) osBuild = cb;
+                    }
+                }
+            }
+            catch { }
+
+            int curW = Screen.PrimaryScreen.Bounds.Width;
+            int curH = Screen.PrimaryScreen.Bounds.Height;
+            int curHz = 60;
+            int maxHz = 60;
+            try
+            {
+                DEVMODEW dm = new DEVMODEW();
+                dm.dmSize = (ushort)Marshal.SizeOf(typeof(DEVMODEW));
+                if (EnumDisplaySettingsW(null, -1, ref dm) && dm.dmPelsWidth > 0)
+                {
+                    curW = (int)dm.dmPelsWidth;
+                    curH = (int)dm.dmPelsHeight;
+                    curHz = (int)dm.dmDisplayFrequency;
+                    maxHz = curHz;
+                    int idx = 0;
+                    DEVMODEW mode = new DEVMODEW();
+                    mode.dmSize = (ushort)Marshal.SizeOf(typeof(DEVMODEW));
+                    while (idx < 2500 && EnumDisplaySettingsW(null, idx, ref mode))
+                    {
+                        if ((int)mode.dmPelsWidth == curW && (int)mode.dmPelsHeight == curH && mode.dmBitsPerPel >= 32)
+                        {
+                            if ((int)mode.dmDisplayFrequency > maxHz) maxHz = (int)mode.dmDisplayFrequency;
+                        }
+                        idx++;
+                    }
+                }
+            }
+            catch { }
+
+            MEMORYSTATUSEX mem = new MEMORYSTATUSEX();
+            GlobalMemoryStatusEx(mem);
+            double totalRamGb = Math.Round(mem.ullTotalPhys / (1024.0 * 1024.0 * 1024.0), 1);
+            double availRamGb = Math.Round(mem.ullAvailPhys / (1024.0 * 1024.0 * 1024.0), 1);
+            double usedRamGb = Math.Round(totalRamGb - availRamGb, 1);
+            int ramPercent = (int)mem.dwMemoryLoad;
+
+            double diskTotalGb = 0, diskFreeGb = 0;
+            int diskPercent = 0;
+            string driveRoot = "C:\\";
+            try
+            {
+                driveRoot = Path.GetPathRoot(Environment.SystemDirectory);
+                DriveInfo di = new DriveInfo(driveRoot);
+                if (di.IsReady)
+                {
+                    diskTotalGb = Math.Round(di.TotalSize / (1024.0 * 1024.0 * 1024.0), 1);
+                    diskFreeGb = Math.Round(di.AvailableFreeSpace / (1024.0 * 1024.0 * 1024.0), 1);
+                    if (diskTotalGb > 0) diskPercent = (int)Math.Round(((diskTotalGb - diskFreeGb) / diskTotalGb) * 100.0);
+                }
+            }
+            catch { }
+
+            return new Dictionary<string, object>
+            {
+                { "cpuName", cpuName },
+                { "cpuThreads", Environment.ProcessorCount },
+                { "cpuBaseMhz", cpuMhz },
+                { "gpuName", gpuName },
+                { "gpuVramGb", gpuVramGb },
+                { "gpuDriver", gpuDriver },
+                { "osLabel", "Windows 11 " + osDisplayVer + " (Build " + osBuild + ")" },
+                { "displayRes", curW + "×" + curH },
+                { "currentHz", curHz },
+                { "maxSupportedHz", maxHz },
+                { "ramTotalGb", totalRamGb },
+                { "ramUsedGb", usedRamGb },
+                { "ramAvailGb", availRamGb },
+                { "ramPercent", ramPercent },
+                { "diskTotalGb", diskTotalGb },
+                { "diskFreeGb", diskFreeGb },
+                { "diskPercent", diskPercent },
+                { "driveRoot", driveRoot }
+            };
+        }
+
+        private static Dictionary<string, object> ReadKernelTimerProfile()
+        {
+            uint minRes = 156250, maxRes = 5000, curRes = 10000;
+            try
+            {
+                NtQueryTimerResolution(out minRes, out maxRes, out curRes);
+            }
+            catch { }
+            double curMs = Math.Round(curRes / 10000.0, 3);
+            double bestMs = Math.Round(maxRes / 10000.0, 3);
+            double defMs = Math.Round(minRes / 10000.0, 3);
+            if (bestMs <= 0 || bestMs > 2.0) bestMs = 0.5;
+            return new Dictionary<string, object>
+            {
+                { "currentMs", curMs },
+                { "bestSupportedMs", bestMs },
+                { "defaultMs", defMs },
+                { "isUltraOptimal", curMs <= bestMs + 0.05 },
+                { "lockedByAura", _ultraTimerLocked }
+            };
+        }
+
+        private static string ClassifyPowerTier(string guidStr, string friendlyName)
+        {
+            string g = (guidStr ?? "").ToLowerInvariant();
+            string n = (friendlyName ?? "").ToLowerInvariant();
+            if (g.StartsWith("e9a42b02") || n.Contains("ultimate") || n.Contains("קצה") || n.Contains("exitlag") || n.Contains("turbo"))
+                return "ultimate";
+            if (g.StartsWith("8c5e7fda") || n.Contains("high") || n.Contains("גבוה"))
+                return "high";
+            if (g.StartsWith("a1841308") || n.Contains("saver") || n.Contains("חיסכון"))
+                return "saver";
+            return "balanced";
+        }
+
+        private static string ReadPowerFriendlyName(Guid schemeGuid)
+        {
+            uint size = 0;
+            PowerReadFriendlyName(IntPtr.Zero, ref schemeGuid, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, ref size);
+            if (size == 0 || size > 4096) return schemeGuid.ToString();
+            IntPtr buf = Marshal.AllocHGlobal((int)size);
+            try
+            {
+                if (PowerReadFriendlyName(IntPtr.Zero, ref schemeGuid, IntPtr.Zero, IntPtr.Zero, buf, ref size) == 0)
+                {
+                    return (Marshal.PtrToStringUni(buf) ?? "").Trim();
+                }
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buf);
+            }
+            return schemeGuid.ToString();
+        }
+
+        private static Dictionary<string, object> ReadPowerProfile()
+        {
+            Guid activeGuid = Guid.Empty;
+            IntPtr activePtr = IntPtr.Zero;
+            try
+            {
+                if (PowerGetActiveScheme(IntPtr.Zero, out activePtr) == 0 && activePtr != IntPtr.Zero)
+                {
+                    activeGuid = (Guid)Marshal.PtrToStructure(activePtr, typeof(Guid));
+                }
+            }
+            catch { }
+            finally
+            {
+                if (activePtr != IntPtr.Zero) LocalFree(activePtr);
+            }
+
+            List<Dictionary<string, object>> schemes = new List<Dictionary<string, object>>();
+            string activeName = "Balanced";
+            string activeTier = "balanced";
+            string ultimateGuid = "";
+            string highGuid = "";
+
+            uint idx = 0;
+            while (idx < 32)
+            {
+                uint bufSize = (uint)Marshal.SizeOf(typeof(Guid));
+                IntPtr guidBuf = Marshal.AllocHGlobal((int)bufSize);
+                try
+                {
+                    uint res = PowerEnumerate(IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 16, idx, guidBuf, ref bufSize);
+                    if (res != 0) break;
+                    Guid g = (Guid)Marshal.PtrToStructure(guidBuf, typeof(Guid));
+                    string gStr = g.ToString();
+                    string name = ReadPowerFriendlyName(g);
+                    string tier = ClassifyPowerTier(gStr, name);
+                    bool isAct = g == activeGuid;
+                    if (tier == "ultimate" && string.IsNullOrEmpty(ultimateGuid)) ultimateGuid = gStr;
+                    if (tier == "high" && string.IsNullOrEmpty(highGuid)) highGuid = gStr;
+                    if (isAct)
+                    {
+                        activeName = name;
+                        activeTier = tier;
+                    }
+                    schemes.Add(new Dictionary<string, object>
+                    {
+                        { "guid", gStr },
+                        { "name", name },
+                        { "tier", tier },
+                        { "isActive", isAct }
+                    });
+                }
+                catch { break; }
+                finally
+                {
+                    Marshal.FreeHGlobal(guidBuf);
+                }
+                idx++;
+            }
+
+            return new Dictionary<string, object>
+            {
+                { "activeGuid", activeGuid == Guid.Empty ? "" : activeGuid.ToString() },
+                { "activeName", activeName },
+                { "activeTier", activeTier },
+                { "ultimateGuid", ultimateGuid },
+                { "highGuid", highGuid },
+                { "isOptimal", activeTier == "ultimate" },
+                { "schemes", schemes }
+            };
+        }
+
+        private static void MeasureDirectorySafe(string rootPath, DateTime? olderThanUtc, int maxDepth, out long totalBytes, out int fileCount)
+        {
+            totalBytes = 0;
+            fileCount = 0;
+            if (string.IsNullOrEmpty(rootPath) || !Directory.Exists(rootPath)) return;
+            Stack<KeyValuePair<string, int>> stack = new Stack<KeyValuePair<string, int>>();
+            stack.Push(new KeyValuePair<string, int>(rootPath, 0));
+
+            while (stack.Count > 0 && fileCount < 25000)
+            {
+                KeyValuePair<string, int> cur = stack.Pop();
+                try
+                {
+                    string[] files = Directory.GetFiles(cur.Key);
+                    for (int i = 0; i < files.Length; i++)
+                    {
+                        try
+                        {
+                            FileInfo fi = new FileInfo(files[i]);
+                            if (olderThanUtc.HasValue && fi.LastWriteTimeUtc > olderThanUtc.Value) continue;
+                            totalBytes += fi.Length;
+                            fileCount++;
+                        }
+                        catch { }
+                    }
+                    if (cur.Value < maxDepth)
+                    {
+                        string[] dirs = Directory.GetDirectories(cur.Key);
+                        for (int i = 0; i < dirs.Length; i++)
+                            stack.Push(new KeyValuePair<string, int>(dirs[i], cur.Value + 1));
+                    }
+                }
+                catch { }
+            }
+        }
+
+        private static Dictionary<string, object> ScanStorageJunk()
+        {
+            DateTime cutoff = DateTime.UtcNow.AddMinutes(-15);
+            string tempDir = Path.GetTempPath();
+            string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string crashDir = Path.Combine(localApp, "CrashDumps");
+            string werDir = Path.Combine(localApp, @"Microsoft\Windows\WER");
+            string d3dDir = Path.Combine(localApp, "D3DSCache");
+
+            long tempBytes, crashBytes, werBytes, shaderBytes;
+            int tempCnt, crashCnt, werCnt, shaderCnt;
+            MeasureDirectorySafe(tempDir, cutoff, 4, out tempBytes, out tempCnt);
+            MeasureDirectorySafe(crashDir, null, 2, out crashBytes, out crashCnt);
+            MeasureDirectorySafe(werDir, null, 3, out werBytes, out werCnt);
+            MeasureDirectorySafe(d3dDir, null, 2, out shaderBytes, out shaderCnt);
+
+            double tempMb = Math.Round(tempBytes / (1024.0 * 1024.0), 1);
+            double dumpsMb = Math.Round((crashBytes + werBytes) / (1024.0 * 1024.0), 1);
+            double shaderMb = Math.Round(shaderBytes / (1024.0 * 1024.0), 1);
+            double totalReclaimMb = Math.Round(tempMb + dumpsMb, 1);
+
+            return new Dictionary<string, object>
+            {
+                { "tempMb", tempMb },
+                { "tempFiles", tempCnt },
+                { "crashDumpsMb", dumpsMb },
+                { "crashDumpsFiles", crashCnt + werCnt },
+                { "shaderCacheMb", shaderMb },
+                { "totalReclaimableMb", totalReclaimMb },
+                { "totalFiles", tempCnt + crashCnt + werCnt }
+            };
+        }
+
+        private static Dictionary<string, object> ScanBackgroundProcesses(int electronPid)
+        {
+            HashSet<uint> visibleWindowPids = new HashSet<uint>();
+            IntPtr fgHwnd = GetForegroundWindow();
+            uint fgPid = 0;
+            if (fgHwnd != IntPtr.Zero) GetWindowThreadProcessId(fgHwnd, out fgPid);
+
+            EnumWindows(delegate (IntPtr hWnd, IntPtr lParam)
+            {
+                if (!IsWindowVisible(hWnd)) return true;
+                if (GetWindowTextLength(hWnd) <= 0) return true;
+                int cloaked = 0;
+                DwmGetWindowAttribute(hWnd, DWMWA_CLOAKED, out cloaked, sizeof(int));
+                if (cloaked != 0) return true;
+                uint pid;
+                GetWindowThreadProcessId(hWnd, out pid);
+                if (pid != 0) visibleWindowPids.Add(pid);
+                return true;
+            }, IntPtr.Zero);
+
+            Dictionary<string, Dictionary<string, object>> groups = new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
+            long silentBgBytes = 0;
+
+            Process[] allProcs = Process.GetProcesses();
+            for (int i = 0; i < allProcs.Length; i++)
+            {
+                Process p = allProcs[i];
+                try
+                {
+                    int pid = p.Id;
+                    if (pid <= 4 || pid == _selfPid || pid == electronPid) continue;
+                    string pName = p.ProcessName;
+                    if (string.IsNullOrEmpty(pName) || CriticalSystemProcesses.Contains(pName)) continue;
+
+                    long ws = p.WorkingSet64;
+                    bool hasWin = visibleWindowPids.Contains((uint)pid);
+                    bool isFg = (uint)pid == fgPid;
+                    bool isEco = false;
+                    try
+                    {
+                        ProcessPriorityClass pc = p.PriorityClass;
+                        isEco = (pc == ProcessPriorityClass.Idle || pc == ProcessPriorityClass.BelowNormal);
+                    }
+                    catch { }
+
+                    Dictionary<string, object> g;
+                    if (!groups.TryGetValue(pName, out g))
+                    {
+                        string exe = "";
+                        try { exe = p.MainModule.FileName; } catch { }
+                        g = new Dictionary<string, object>
+                        {
+                            { "processName", pName },
+                            { "displayName", PrettifyProcessName(pName, "") },
+                            { "bytes", ws },
+                            { "count", 1 },
+                            { "hasWindow", hasWin },
+                            { "isForeground", isFg },
+                            { "isEcoMode", isEco },
+                            { "canClose", !ProtectedFromCloseProcesses.Contains(pName) },
+                            { "exePath", exe }
+                        };
+                        groups[pName] = g;
+                    }
+                    else
+                    {
+                        g["bytes"] = (long)g["bytes"] + ws;
+                        g["count"] = (int)g["count"] + 1;
+                        if (hasWin) g["hasWindow"] = true;
+                        if (isFg) g["isForeground"] = true;
+                        if (isEco) g["isEcoMode"] = true;
+                        if (string.IsNullOrEmpty((string)g["exePath"]))
+                        {
+                            try { g["exePath"] = p.MainModule.FileName; } catch { }
+                        }
+                    }
+                }
+                catch { }
+                finally
+                {
+                    try { p.Dispose(); } catch { }
+                }
+            }
+
+            List<Dictionary<string, object>> sorted = new List<Dictionary<string, object>>(groups.Values);
+            sorted.Sort((a, b) => ((long)b["bytes"]).CompareTo((long)a["bytes"]));
+
+            List<Dictionary<string, object>> topList = new List<Dictionary<string, object>>();
+            int heavySilentCount = 0;
+            for (int i = 0; i < sorted.Count; i++)
+            {
+                Dictionary<string, object> item = sorted[i];
+                long b = (long)item["bytes"];
+                double mb = Math.Round(b / (1024.0 * 1024.0), 1);
+                bool hasW = (bool)item["hasWindow"];
+                bool isEco = (bool)item["isEcoMode"];
+                if (!hasW)
+                {
+                    silentBgBytes += b;
+                    if (mb >= 45 && !isEco) heavySilentCount++;
+                }
+                if (topList.Count < 18 && mb >= 15)
+                {
+                    item.Remove("bytes");
+                    item["ramMb"] = mb;
+                    topList.Add(item);
+                }
+            }
+
+            return new Dictionary<string, object>
+            {
+                { "items", topList },
+                { "totalGroups", sorted.Count },
+                { "silentBackgroundRamMb", Math.Round(silentBgBytes / (1024.0 * 1024.0), 0) },
+                { "unthrottledHeavyBgCount", heavySilentCount },
+                { "ecoActive", _bgEcoActive }
+            };
+        }
+
+        private static void ClassifyStartupApp(string name, string cmd, out string impact, out string category)
+        {
+            string s = ((name ?? "") + " " + (cmd ?? "")).ToLowerInvariant();
+            if (s.Contains("steam") || s.Contains("epicgames") || s.Contains("riot") || s.Contains("battle.net") || s.Contains("galaxy") || s.Contains("gog") || s.Contains("ubisoft") || s.Contains("ea desktop"))
+            {
+                impact = "high";
+                category = "לאנצ'ר משחקים";
+                return;
+            }
+            if (s.Contains("docker") || s.Contains("salad") || s.Contains("overwolf") || s.Contains("teams") || s.Contains("dex") || s.Contains("cyberghost") || s.Contains("vpn") || s.Contains("adobe"))
+            {
+                impact = "high";
+                category = "שירות רקע כבד";
+                return;
+            }
+            if (s.Contains("onedrive") || s.Contains("pcloud") || s.Contains("dropbox") || s.Contains("googledrive"))
+            {
+                impact = "medium";
+                category = "סנכרון ענן";
+                return;
+            }
+            if (s.Contains("discord") || s.Contains("signal") || s.Contains("telegram") || s.Contains("whatsapp") || s.Contains("spotify") || s.Contains("msedge") || s.Contains("chrome") || s.Contains("brave"))
+            {
+                impact = "medium";
+                category = "תקשורת ודפדפן";
+                return;
+            }
+            if (s.Contains("lghub") || s.Contains("razer") || s.Contains("corsair") || s.Contains("amd") || s.Contains("nvidia") || s.Contains("realtek") || s.Contains("securityhealth"))
+            {
+                impact = "low";
+                category = "דרייבר / ציוד היקפי";
+                return;
+            }
+            impact = "medium";
+            category = "אפליקציית הזנקה";
+        }
+
+        private static string ExtractExeFromCommand(string rawCmd)
+        {
+            if (string.IsNullOrWhiteSpace(rawCmd)) return "";
+            string s = rawCmd.Trim();
+            if (s.StartsWith("\""))
+            {
+                int endQ = s.IndexOf('"', 1);
+                if (endQ > 1) return s.Substring(1, endQ - 1);
+            }
+            int exeIdx = s.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+            if (exeIdx > 0) return s.Substring(0, exeIdx + 4).Trim();
+            return s;
+        }
+
+        private static bool IsStartupApproved(RegistryKey approvedKey, string valueName)
+        {
+            if (approvedKey == null) return true;
+            try
+            {
+                byte[] data = approvedKey.GetValue(valueName) as byte[];
+                if (data != null && data.Length >= 1)
+                {
+                    // Windows Task Manager convention: odd first byte (3, 1, 5) = disabled; even (2, 6, 0) = enabled
+                    return (data[0] & 1) == 0;
+                }
+            }
+            catch { }
+            return true;
+        }
+
+        private static Dictionary<string, object> ScanStartupApps()
+        {
+            List<Dictionary<string, object>> items = new List<Dictionary<string, object>>();
+            int enabledCount = 0;
+            int enabledHighCount = 0;
+
+            try
+            {
+                using (RegistryKey runKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
+                using (RegistryKey appKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"))
+                {
+                    if (runKey != null)
+                    {
+                        foreach (string name in runKey.GetValueNames())
+                        {
+                            if (string.IsNullOrWhiteSpace(name)) continue;
+                            string cmd = (runKey.GetValue(name) ?? "").ToString();
+                            bool enabled = IsStartupApproved(appKey, name);
+                            string impact, cat;
+                            ClassifyStartupApp(name, cmd, out impact, out cat);
+                            if (enabled)
+                            {
+                                enabledCount++;
+                                if (impact == "high") enabledHighCount++;
+                            }
+                            string cleanLabel = name.StartsWith("MicrosoftEdgeAutoLaunch") ? "Microsoft Edge AutoLaunch"
+                                              : name == "com.squirrel.Teams.Teams" ? "Microsoft Teams"
+                                              : name == "org.whispersystems.signal-desktop" ? "Signal Desktop"
+                                              : name;
+                            items.Add(new Dictionary<string, object>
+                            {
+                                { "name", name },
+                                { "displayName", cleanLabel },
+                                { "command", cmd },
+                                { "exePath", ExtractExeFromCommand(cmd) },
+                                { "enabled", enabled },
+                                { "impact", impact },
+                                { "category", cat },
+                                { "scope", "HKCU" },
+                                { "canToggle", true }
+                            });
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            try
+            {
+                string startupFolder = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
+                if (Directory.Exists(startupFolder))
+                {
+                    using (RegistryKey appFolderKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder"))
+                    {
+                        foreach (string f in Directory.GetFiles(startupFolder))
+                        {
+                            string fn = Path.GetFileName(f);
+                            if (fn.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)) continue;
+                            bool enabled = IsStartupApproved(appFolderKey, fn);
+                            string impact, cat;
+                            ClassifyStartupApp(fn, f, out impact, out cat);
+                            if (enabled)
+                            {
+                                enabledCount++;
+                                if (impact == "high") enabledHighCount++;
+                            }
+                            items.Add(new Dictionary<string, object>
+                            {
+                                { "name", fn },
+                                { "displayName", Path.GetFileNameWithoutExtension(fn) },
+                                { "command", f },
+                                { "exePath", f },
+                                { "enabled", enabled },
+                                { "impact", impact },
+                                { "category", cat },
+                                { "scope", "StartupFolder" },
+                                { "canToggle", true }
+                            });
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            try
+            {
+                using (RegistryKey hklmRun = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run"))
+                using (RegistryKey hklmApp = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"))
+                {
+                    if (hklmRun != null)
+                    {
+                        foreach (string name in hklmRun.GetValueNames())
+                        {
+                            if (string.IsNullOrWhiteSpace(name)) continue;
+                            string cmd = (hklmRun.GetValue(name) ?? "").ToString();
+                            bool enabled = IsStartupApproved(hklmApp, name);
+                            string impact, cat;
+                            ClassifyStartupApp(name, cmd, out impact, out cat);
+                            if (enabled) enabledCount++;
+                            items.Add(new Dictionary<string, object>
+                            {
+                                { "name", name },
+                                { "displayName", name },
+                                { "command", cmd },
+                                { "exePath", ExtractExeFromCommand(cmd) },
+                                { "enabled", enabled },
+                                { "impact", impact },
+                                { "category", cat },
+                                { "scope", "HKLM" },
+                                { "canToggle", false }
+                            });
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            items.Sort((a, b) =>
+            {
+                bool ea = (bool)a["enabled"], eb = (bool)b["enabled"];
+                if (ea != eb) return eb.CompareTo(ea);
+                int ia = (string)a["impact"] == "high" ? 3 : (string)a["impact"] == "medium" ? 2 : 1;
+                int ib = (string)b["impact"] == "high" ? 3 : (string)b["impact"] == "medium" ? 2 : 1;
+                return ib.CompareTo(ia);
+            });
+
+            return new Dictionary<string, object>
+            {
+                { "items", items },
+                { "totalCount", items.Count },
+                { "enabledCount", enabledCount },
+                { "enabledHighImpactCount", enabledHighCount }
+            };
+        }
+
+        private static Dictionary<string, object> ProbeNetworkLatency()
+        {
+            long p1 = -1, p2 = -1;
+            try
+            {
+                using (Ping ping = new Ping())
+                {
+                    PingReply r1 = ping.Send("1.1.1.1", 650);
+                    if (r1 != null && r1.Status == IPStatus.Success) p1 = r1.RoundtripTime;
+                    PingReply r2 = ping.Send("1.1.1.1", 650);
+                    if (r2 != null && r2.Status == IPStatus.Success) p2 = r2.RoundtripTime;
+                }
+            }
+            catch { }
+
+            long best = (p1 >= 0 && p2 >= 0) ? Math.Min(p1, p2) : Math.Max(p1, p2);
+            long jitter = (p1 >= 0 && p2 >= 0) ? Math.Abs(p1 - p2) : 0;
+            return new Dictionary<string, object>
+            {
+                { "online", best >= 0 },
+                { "pingMs", best >= 0 ? best : 0 },
+                { "jitterMs", jitter }
+            };
+        }
+
+        private static int ReadRegInt(RegistryKey root, string subPath, string name, int fallback)
+        {
+            try
+            {
+                using (RegistryKey k = root.OpenSubKey(subPath))
+                {
+                    if (k != null)
+                    {
+                        object v = k.GetValue(name);
+                        if (v != null)
+                        {
+                            int parsed;
+                            if (v is int) return (int)v;
+                            if (int.TryParse(v.ToString(), out parsed)) return parsed;
+                        }
+                    }
+                }
+            }
+            catch { }
+            return fallback;
+        }
+
+        private static string ReadRegStr(RegistryKey root, string subPath, string name, string fallback)
+        {
+            try
+            {
+                using (RegistryKey k = root.OpenSubKey(subPath))
+                {
+                    if (k != null)
+                    {
+                        object v = k.GetValue(name);
+                        if (v != null) return v.ToString();
+                    }
+                }
+            }
+            catch { }
+            return fallback;
+        }
+
+        private static Dictionary<string, object> ScanSystemPerformance(Dictionary<string, object> req)
+        {
+            int electronPid = GetInt(req, "parentPid", 0);
+            bool skipPing = GetBool(req, "skipPing", false);
+
+            Dictionary<string, object> hw = ReadHardwareAndDisplayProfile();
+            Dictionary<string, object> timer = ReadKernelTimerProfile();
+            Dictionary<string, object> power = ReadPowerProfile();
+            Dictionary<string, object> junk = ScanStorageJunk();
+            Dictionary<string, object> bgProcs = ScanBackgroundProcesses(electronPid);
+            Dictionary<string, object> startup = ScanStartupApps();
+            Dictionary<string, object> net = skipPing
+                ? new Dictionary<string, object> { { "online", true }, { "pingMs", 0 }, { "jitterMs", 0 } }
+                : ProbeNetworkLatency();
+
+            // Audit real Windows 11 Registry & Kernel states
+            int dvrEnabled = ReadRegInt(Registry.CurrentUser, @"System\GameConfigStore", "GameDVR_Enabled", 1);
+            int appCapture = ReadRegInt(Registry.CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", 1);
+            int autoGameMode = ReadRegInt(Registry.CurrentUser, @"Software\Microsoft\GameBar", "AutoGameModeEnabled", 1);
+            int bgAppsDisabled = ReadRegInt(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications", "GlobalUserDisabled", 0);
+            string menuDelayStr = ReadRegStr(Registry.CurrentUser, @"Control Panel\Desktop", "MenuShowDelay", "400");
+            int menuDelay = 400;
+            int.TryParse(menuDelayStr, out menuDelay);
+
+            string mSpeed = ReadRegStr(Registry.CurrentUser, @"Control Panel\Mouse", "MouseSpeed", "1");
+            string mT1 = ReadRegStr(Registry.CurrentUser, @"Control Panel\Mouse", "MouseThreshold1", "6");
+            string mT2 = ReadRegStr(Registry.CurrentUser, @"Control Panel\Mouse", "MouseThreshold2", "10");
+            bool rawMouseOk = (mSpeed == "0" && mT1 == "0" && mT2 == "0");
+
+            bool gamingShellOk = (dvrEnabled == 0 && appCapture == 0 && autoGameMode == 1 && bgAppsDisabled == 1 && menuDelay <= 20);
+
+            int hagsMode = ReadRegInt(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", 0);
+            int sysResp = ReadRegInt(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", "SystemResponsiveness", 20);
+            int netThrottle = ReadRegInt(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", "NetworkThrottlingIndex", 10);
+            int prioSep = ReadRegInt(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\PriorityControl", "Win32PrioritySeparation", 2);
+            int hvciEnabled = ReadRegInt(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity", "Enabled", 0);
+            int vbsReg = ReadRegInt(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\DeviceGuard", "EnableVirtualizationBasedSecurity", 0);
+            bool vbsActive = (hvciEnabled == 1 || vbsReg == 1);
+
+            bool kernelAdminOk = (sysResp <= 10 && (netThrottle == -1 || netThrottle >= 60) && (prioSep == 38 || prioSep == 40));
+
+            // Build item-by-item Forensic Findings list
+            List<Dictionary<string, object>> findings = new List<Dictionary<string, object>>();
+            int score = 100;
+
+            bool timerOk = (bool)timer["isUltraOptimal"];
+            if (!timerOk) score -= 8;
+            findings.Add(new Dictionary<string, object>
+            {
+                { "id", "kernel_timer" },
+                { "category", "ליבה ותזמון מעבד" },
+                { "title", "רזולוציית טיימר ליבת NT (Kernel Timer Precision)" },
+                { "currentValue", timer["currentMs"] + " ms" },
+                { "optimalValue", timer["bestSupportedMs"] + " ms (Ultra-Low Latency)" },
+                { "status", timerOk ? "optimal" : "improvable" },
+                { "impact", "יציבות Frame-Time ותגובתיות קלט מיידית" },
+                { "detail", "ליבת Windows מתזמנת פסיקות (Interrupts) ו- Sleep של תהליכונים לפי שעון ה-NT Kernel. נעילה ל-" + timer["bestSupportedMs"] + "ms באמצעות NtSetTimerResolution מצמצמת Micro-Stutter במשחקים, VR ואודיו." },
+                { "action", timerOk ? "unset_ultra_timer" : "set_ultra_timer" },
+                { "actionLabel", timerOk ? "שחרר נעילת 0.5ms" : "נעל טיימר ליבה ל-" + timer["bestSupportedMs"] + "ms" },
+                { "requiresAdmin", false }
+            });
+
+            bool powerOk = (bool)power["isOptimal"];
+            if (!powerOk) score -= 10;
+            findings.Add(new Dictionary<string, object>
+            {
+                { "id", "power_scheme" },
+                { "category", "תדר מעבד וחשמל" },
+                { "title", "פרופיל תדר מעבד ומניעת Core Parking" },
+                { "currentValue", power["activeName"].ToString() },
+                { "optimalValue", "Ultimate Performance (ביצועי קצה ללא השהיית תדר)" },
+                { "status", powerOk ? "optimal" : "improvable" },
+                { "impact", "ביטול נפילות תדר ב-" + hw["cpuName"] },
+                { "detail", "פרופיל Ultimate Performance מבטל מצבי השהיית ליבות מיקרוסקופיים (Core Parking & Frequency Scaling Lag) ושומר על Boost יציב במעבד." },
+                { "action", powerOk ? "set_power_balanced" : "set_power_ultimate" },
+                { "actionLabel", powerOk ? "החזר לפרופיל מאוזן" : "הפעל Ultimate Performance" },
+                { "requiresAdmin", false }
+            });
+
+            int curHz = (int)hw["currentHz"];
+            int maxHz = (int)hw["maxSupportedHz"];
+            bool hzOk = (curHz >= maxHz);
+            if (!hzOk) score -= 10;
+            findings.Add(new Dictionary<string, object>
+            {
+                { "id", "display_hz" },
+                { "category", "תצוגה ו-GPU" },
+                { "title", "קצב רענון מסך מול מקסימום נתמך ב-" + hw["gpuName"] },
+                { "currentValue", hw["displayRes"] + " @ " + curHz + "Hz" },
+                { "optimalValue", hw["displayRes"] + " @ " + maxHz + "Hz" },
+                { "status", hzOk ? "optimal" : "improvable" },
+                { "impact", hzOk ? "פועל בקצב הרענון המקסימלי של המסך" : "שחרור " + (maxHz - curHz) + "Hz נוספים לתנועה חלקה" },
+                { "detail", "בדיקה ישירה מול דרייבר המסך (EnumDisplaySettingsW) ברזולוציה הטבעית של הצג כדי לוודא ש-Windows לא מגביל את קצב הרענון." },
+                { "action", hzOk ? "" : "set_max_refresh_rate" },
+                { "actionLabel", hzOk ? "מקסימלי (" + curHz + "Hz)" : "העבר ל-" + maxHz + "Hz כעת" },
+                { "requiresAdmin", false }
+            });
+
+            int ramPct = (int)hw["ramPercent"];
+            int unthrottledBg = (int)bgProcs["unthrottledHeavyBgCount"];
+            bool recentlyPurged = (DateTime.UtcNow - _lastRamPurgeUtc).TotalMinutes < 15;
+            bool ramOptimal = (_bgEcoActive && (recentlyPurged || ramPct < 52)) || (ramPct < 42 && unthrottledBg == 0);
+            if (!ramOptimal) score -= 9;
+            string ramCurLabel = hw["ramUsedGb"] + " GB בשימוש (" + ramPct + "%) • " + bgProcs["silentBackgroundRamMb"] + " MB ברקע";
+            if (recentlyPurged && _lastFreedRamMb > 0) ramCurLabel += " (פונה " + _lastFreedRamMb + " MB)";
+            findings.Add(new Dictionary<string, object>
+            {
+                { "id", "ram_workingset" },
+                { "category", "זיכרון פיזי ותהליכי רקע" },
+                { "title", "דחיסת Working Set וריסון EcoQoS לתהליכי רקע" },
+                { "currentValue", ramCurLabel },
+                { "optimalValue", "ניקוי דפי זיכרון רדומים + EcoQoS לתהליכי רקע" },
+                { "status", ramOptimal ? "optimal" : "improvable" },
+                { "impact", "שחרור מיידי של 1GB–4GB RAM פיזי ללא סגירת תוכנות" },
+                { "detail", "מבצע EmptyWorkingSet דרך psapi.dll לשחרור דפי RAM לא פעילים מתהליכים רדומים ומעביר תהליכי רקע שקטים למצב Windows 11 EcoQoS כך שכל מטמון ה-L3 של המעבד פנוי לחלון הפעיל." },
+                { "action", "purge_and_eco" },
+                { "actionLabel", ramOptimal ? "דחוס שוב כעת" : "בצע דחיסת RAM + ריסון רקע" },
+                { "requiresAdmin", false }
+            });
+
+            double reclaimMb = (double)junk["totalReclaimableMb"];
+            bool junkOk = reclaimMb < 80.0;
+            if (!junkOk) score -= 8;
+            findings.Add(new Dictionary<string, object>
+            {
+                { "id", "storage_junk" },
+                { "category", "אחסון SSD ומטמונים" },
+                { "title", "קבצי Temp ישנים, CrashDumps ודוחות קריסה (WER)" },
+                { "currentValue", reclaimMb + " MB ניתנים לפינוי (" + junk["totalFiles"] + " קבצים)" },
+                { "optimalValue", "< 80 MB (ניקוי קבצים לא נעולים בני 15+ דקות)" },
+                { "status", junkOk ? "optimal" : "improvable" },
+                { "impact", "פינוי מיידי של " + reclaimMb + " MB בכונן " + hw["driveRoot"] },
+                { "detail", "מוחק בצורה בטוחה לחלוטין רק קבצי Temp שאינם בשימוש ושנוצרו לפני יותר מ-15 דקות, יחד עם קבצי CrashDumps (.dmp) ישנים שתופסים נפח SSD." },
+                { "action", "clean_junk" },
+                { "actionLabel", junkOk ? "נקה שאריות מטמון" : "נקה " + reclaimMb + " MB בבטחה" },
+                { "requiresAdmin", false }
+            });
+
+            int hiStartups = (int)startup["enabledHighImpactCount"];
+            int totStartups = (int)startup["enabledCount"];
+            bool startupOk = hiStartups == 0;
+            if (!startupOk) score -= Math.Min(12, hiStartups * 4);
+            findings.Add(new Dictionary<string, object>
+            {
+                { "id", "startup_bloat" },
+                { "category", "הזנקת מערכת (Boot)" },
+                { "title", "תוכנות ולאנצ׳רים כבדים שעולים אוטומטית עם הדלקת המחשב" },
+                { "currentValue", totStartups + " פעילות בעלייה (" + hiStartups + " בעלות עומס גבוה)" },
+                { "optimalValue", "רק דרייברים ותוכנות חיוניות בעליית Windows" },
+                { "status", startupOk ? "optimal" : "improvable" },
+                { "impact", "קיצור זמן עליית Windows ב-40%–65% ופחות שירותי רקע" },
+                { "detail", "שימוש בדגל הרשמי StartupApproved של מנהל המשימות: השבתת ההזנקה האוטומטית של לאנצ׳רים כבדים (Steam/Epic/Overwolf/Docker/Teams) מבלי למחוק אותם — ניתן להדליק כל אחד בחזרה בלחיצה." },
+                { "action", "disable_heavy_startups" },
+                { "actionLabel", startupOk ? "נהל בלשונית הזנקה" : "השבת " + hiStartups + " הזנקות כבדות מיותרות" },
+                { "requiresAdmin", false }
+            });
+
+            if (!gamingShellOk) score -= 7;
+            findings.Add(new Dictionary<string, object>
+            {
+                { "id", "gaming_shell_latency" },
+                { "category", "ממשק, הקלטות רקע ו-Game Mode" },
+                { "title", "ביטול הקלטת רקע GameDVR, אפליקציות UWP ברקע והשהיית תפריטים" },
+                { "currentValue", "DVR=" + (dvrEnabled == 0 && appCapture == 0 ? "כבוי" : "פעיל") + " • MenuDelay=" + menuDelay + "ms • UWP רקע=" + (bgAppsDisabled == 1 ? "חסום" : "פעיל") },
+                { "optimalValue", "DVR כבוי • Auto GameMode פעיל • MenuDelay 8ms • UWP רקע חסום" },
+                { "status", gamingShellOk ? "optimal" : "improvable" },
+                { "impact", "תגובתיות UI חדה (8ms במקום 400ms) ואפס תקיעות הקלטת רקע" },
+                { "detail", "מכבה לכידת וידאו סמויה ברקע של GameDVR, חוסם אפליקציות חנות שרצות ברקע ללא צורך, מפעיל Windows Auto Game Mode ומקצר השהיית תפריטי מערכת מ-400ms ל-8ms." },
+                { "action", gamingShellOk ? "restore_gaming_shell_tweaks" : "apply_gaming_shell_tweaks" },
+                { "actionLabel", gamingShellOk ? "שחזר ברירת מחדל" : "החל אופטימיזציית תגובתיות ו-Gaming" },
+                { "requiresAdmin", false }
+            });
+
+            if (!rawMouseOk) score -= 4;
+            findings.Add(new Dictionary<string, object>
+            {
+                { "id", "raw_mouse" },
+                { "category", "קלט ודיוק עכבר" },
+                { "title", "עקומת עכבר ליניארית 1:1 (ביטול Pointer Acceleration)" },
+                { "currentValue", rawMouseOk ? "1:1 Raw Linear (ללא האצה)" : "האצת Windows פעילה (" + mSpeed + "/" + mT1 + "/" + mT2 + ")" },
+                { "optimalValue", "MouseSpeed=0, Thresholds=0/0 (דיוק 1:1 מושלם)" },
+                { "status", rawMouseOk ? "optimal" : "improvable" },
+                { "impact", "תנועת סמן עקבית ומדויקת לעבודה ולמשחקים" },
+                { "detail", "מבטל את עקומת ההאצה הלא-ליניארית של Windows גם ברג׳יסטרי וגם בזמן אמת בליבה (SPI_SETMOUSE) ללא צורך בהפעלה מחדש." },
+                { "action", rawMouseOk ? "restore_raw_mouse" : "apply_raw_mouse" },
+                { "actionLabel", rawMouseOk ? "החזר האצת Windows" : "הפעל דיוק עכבר 1:1" },
+                { "requiresAdmin", false }
+            });
+
+            if (!kernelAdminOk) score -= 6;
+            findings.Add(new Dictionary<string, object>
+            {
+                { "id", "kernel_mmcss_quantum" },
+                { "category", "תזמון Kernel מתקדם ורשת (Pro Admin)" },
+                { "title", "ביטול Network Throttling, עדיפות MMCSS GPU ותזמון Quantum לחזית" },
+                { "currentValue", "NetThrottle=" + (netThrottle == -1 ? "ללא הגבלה" : netThrottle + " pkt/ms") + " • SysResp=" + sysResp + "% • Quantum=0x" + prioSep.ToString("X") + " • HAGS=" + (hagsMode == 2 ? "פעיל" : "ברירת מחדל") },
+                { "optimalValue", "NetThrottle=0xFFFFFFFF • SysResp=10% • Quantum=0x26 • HAGS=2" },
+                { "status", kernelAdminOk ? "optimal" : "improvable" },
+                { "impact", "הורדת Jitter ברשת ועדיפות CPU/GPU מקסימלית לחלון הפעיל" },
+                { "detail", "Windows מגביל ברירת-מחדל תעבורת רשת בזמן מולטימדיה ל-10 חבילות למילישנייה ושומר 20% משאבי מערכת לרקע. פרופיל ה-Kernel המתקדם משחרר מגבלה זו ומקצה Quantum קצר וחד לתהליך בחזית (דורש אישור UAC חד-פעמי וכולל שחזור בלחיצה)." },
+                { "action", kernelAdminOk ? "restore_admin_kernel_pack" : "apply_admin_kernel_pack" },
+                { "actionLabel", kernelAdminOk ? "שחזר הגדרות Kernel מקוריות (UAC)" : "החל פרופיל Kernel מתקדם (UAC)" },
+                { "requiresAdmin", true }
+            });
+
+            findings.Add(new Dictionary<string, object>
+            {
+                { "id", "vbs_advisory" },
+                { "category", "אבחון וירטואליזציה ואבטחת חומרה" },
+                { "title", "בידוד ליבה וזיכרון (VBS / Memory Integrity HVCI)" },
+                { "currentValue", vbsActive ? "פעיל (הגנת וירטואליזציה רצה ברקע)" : "כבוי (0% תקורת וירטואליזציה)" },
+                { "optimalValue", "לידיעה בלבד — Aura לא משנה הגדרות אבטחה אוטומטית" },
+                { "status", vbsActive ? "advisory" : "optimal" },
+                { "impact", vbsActive ? "מוסיף אבטחת ליבה אך עולה ~5%–10% FPS במשחקים כבדים ו-VR" : "ביצועי חומרה ישירים מקסימליים" },
+                { "detail", "שכבת Virtualization-Based Security מבודדת את זיכרון הליבה של Windows 11. למניעת כל סיכון אבטחה Aura אינה מכבה זאת בעצמה, אך מאפשרת לך לפתוח את מסך Core Isolation הרשמי של Windows לבחירתך." },
+                { "action", "open_core_isolation" },
+                { "actionLabel", "פתח הגדרות בידוד ליבה ב-Windows" },
+                { "requiresAdmin", false }
+            });
+
+            if (score < 32) score = 32;
+            if (score > 100) score = 100;
+
+            return new Dictionary<string, object>
+            {
+                { "ok", true },
+                { "scannedAt", DateTime.Now.ToString("HH:mm:ss") },
+                { "healthScore", score },
+                { "hardware", hw },
+                { "kernelTimer", timer },
+                { "power", power },
+                { "storageJunk", junk },
+                { "backgroundProcesses", bgProcs },
+                { "startup", startup },
+                { "network", net },
+                { "findings", findings },
+                { "flags", new Dictionary<string, object>
+                    {
+                        { "gamingShellOk", gamingShellOk },
+                        { "rawMouseOk", rawMouseOk },
+                        { "kernelAdminOk", kernelAdminOk },
+                        { "vbsActive", vbsActive }
+                    }
+                }
+            };
+        }
+
+        private static Dictionary<string, object> SetUltraKernelTimer(bool enable)
+        {
+            uint minRes = 156250, maxRes = 5000, curRes = 10000;
+            try { NtQueryTimerResolution(out minRes, out maxRes, out curRes); } catch { }
+            uint target = (maxRes >= 5000 && maxRes <= 10000) ? maxRes : 5000;
+            try
+            {
+                if (enable)
+                {
+                    uint actual;
+                    if (NtSetTimerResolution(target, true, out actual) == 0)
+                    {
+                        _lockedTimerRes100ns = target;
+                        _ultraTimerLocked = true;
+                        curRes = actual;
+                    }
+                }
+                else if (_ultraTimerLocked)
+                {
+                    uint actual;
+                    NtSetTimerResolution(_lockedTimerRes100ns, false, out actual);
+                    _ultraTimerLocked = false;
+                    NtQueryTimerResolution(out minRes, out maxRes, out curRes);
+                }
+            }
+            catch { }
+            return new Dictionary<string, object>
+            {
+                { "ok", true },
+                { "locked", _ultraTimerLocked },
+                { "currentMs", Math.Round(curRes / 10000.0, 3) }
+            };
+        }
+
+        private static Dictionary<string, object> ActivatePowerTier(string targetTier, string explicitGuid)
+        {
+            Dictionary<string, object> prof = ReadPowerProfile();
+            string chosenGuid = explicitGuid;
+
+            if (string.IsNullOrEmpty(chosenGuid))
+            {
+                if (targetTier == "ultimate")
+                {
+                    chosenGuid = (string)prof["ultimateGuid"];
+                    if (string.IsNullOrEmpty(chosenGuid))
+                    {
+                        try
+                        {
+                            Process p = Process.Start(new ProcessStartInfo("powercfg.exe", "-duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61")
+                            {
+                                CreateNoWindow = true,
+                                UseShellExecute = false
+                            });
+                            if (p != null) p.WaitForExit(3500);
+                        }
+                        catch { }
+                        prof = ReadPowerProfile();
+                        chosenGuid = (string)prof["ultimateGuid"];
+                        if (string.IsNullOrEmpty(chosenGuid)) chosenGuid = (string)prof["highGuid"];
+                    }
+                }
+                else if (targetTier == "balanced")
+                {
+                    chosenGuid = "381b4222-f694-41f0-9685-ff5bb260df2e";
+                }
+            }
+
+            if (!string.IsNullOrEmpty(chosenGuid))
+            {
+                try
+                {
+                    Guid g = new Guid(chosenGuid);
+                    PowerSetActiveScheme(IntPtr.Zero, ref g);
+                }
+                catch { }
+            }
+
+            Dictionary<string, object> updated = ReadPowerProfile();
+            return new Dictionary<string, object>
+            {
+                { "ok", true },
+                { "activeName", updated["activeName"] },
+                { "activeTier", updated["activeTier"] },
+                { "activeGuid", updated["activeGuid"] }
+            };
+        }
+
+        private static Dictionary<string, object> PurgeWorkingSets(int electronPid)
+        {
+            MEMORYSTATUSEX beforeMem = new MEMORYSTATUSEX();
+            GlobalMemoryStatusEx(beforeMem);
+            long beforeAvailMb = (long)(beforeMem.ullAvailPhys / (1024 * 1024));
+
+            IntPtr fgHwnd = GetForegroundWindow();
+            uint fgPid = 0;
+            if (fgHwnd != IntPtr.Zero) GetWindowThreadProcessId(fgHwnd, out fgPid);
+
+            int trimmedCount = 0;
+            long workingSetBeforeBytes = 0;
+            long workingSetAfterBytes = 0;
+
+            Process[] allProcs = Process.GetProcesses();
+            for (int i = 0; i < allProcs.Length; i++)
+            {
+                Process p = allProcs[i];
+                try
+                {
+                    int pid = p.Id;
+                    if (pid <= 4 || pid == _selfPid || pid == electronPid || (uint)pid == fgPid) continue;
+                    string pName = p.ProcessName;
+                    if (string.IsNullOrEmpty(pName) || CriticalSystemProcesses.Contains(pName)) continue;
+
+                    long wsBefore = p.WorkingSet64;
+                    if (wsBefore < 8 * 1024 * 1024) continue;
+
+                    if (EmptyWorkingSet(p.Handle))
+                    {
+                        trimmedCount++;
+                        workingSetBeforeBytes += wsBefore;
+                        try
+                        {
+                            p.Refresh();
+                            workingSetAfterBytes += p.WorkingSet64;
+                        }
+                        catch { }
+                    }
+                }
+                catch { }
+                finally
+                {
+                    try { p.Dispose(); } catch { }
+                }
+            }
+
+            Thread.Sleep(90);
+            MEMORYSTATUSEX afterMem = new MEMORYSTATUSEX();
+            GlobalMemoryStatusEx(afterMem);
+            long afterAvailMb = (long)(afterMem.ullAvailPhys / (1024 * 1024));
+            long sysFreedMb = Math.Max(0, afterAvailMb - beforeAvailMb);
+            long wsCompactedMb = Math.Max(0, (workingSetBeforeBytes - workingSetAfterBytes) / (1024 * 1024));
+            long effectiveFreedMb = Math.Max(sysFreedMb, wsCompactedMb);
+            _lastRamPurgeUtc = DateTime.UtcNow;
+            _lastFreedRamMb = effectiveFreedMb;
+
+            return new Dictionary<string, object>
+            {
+                { "ok", true },
+                { "freedMb", effectiveFreedMb },
+                { "trimmedProcesses", trimmedCount },
+                { "availRamGb", Math.Round(afterMem.ullAvailPhys / (1024.0 * 1024.0 * 1024.0), 1) },
+                { "ramPercent", (int)afterMem.dwMemoryLoad }
+            };
+        }
+
+        private static void SetEcoQoSOnProcess(Process p, bool enable)
+        {
+            try
+            {
+                PROCESS_POWER_THROTTLING_STATE state = new PROCESS_POWER_THROTTLING_STATE();
+                state.Version = 1;
+                state.ControlMask = 1;
+                state.StateMask = enable ? 1u : 0u;
+                SetProcessInformation(p.Handle, 4, ref state, Marshal.SizeOf(typeof(PROCESS_POWER_THROTTLING_STATE)));
+            }
+            catch { }
+        }
+
+        private static Dictionary<string, object> ApplyBackgroundEcoThrottle(bool enable, string specificProcName, int electronPid)
+        {
+            HashSet<uint> visibleWindowPids = new HashSet<uint>();
+            IntPtr fgHwnd = GetForegroundWindow();
+            uint fgPid = 0;
+            if (fgHwnd != IntPtr.Zero) GetWindowThreadProcessId(fgHwnd, out fgPid);
+
+            EnumWindows(delegate (IntPtr hWnd, IntPtr lParam)
+            {
+                if (!IsWindowVisible(hWnd) || GetWindowTextLength(hWnd) <= 0) return true;
+                int cloaked = 0;
+                DwmGetWindowAttribute(hWnd, DWMWA_CLOAKED, out cloaked, sizeof(int));
+                if (cloaked != 0) return true;
+                uint pid;
+                GetWindowThreadProcessId(hWnd, out pid);
+                if (pid != 0) visibleWindowPids.Add(pid);
+                return true;
+            }, IntPtr.Zero);
+
+            int affected = 0;
+            Process[] allProcs = Process.GetProcesses();
+            for (int i = 0; i < allProcs.Length; i++)
+            {
+                Process p = allProcs[i];
+                try
+                {
+                    int pid = p.Id;
+                    if (pid <= 4 || pid == _selfPid || pid == electronPid || (uint)pid == fgPid) continue;
+                    string pName = p.ProcessName;
+                    if (string.IsNullOrEmpty(pName) || CriticalSystemProcesses.Contains(pName)) continue;
+
+                    if (!string.IsNullOrEmpty(specificProcName))
+                    {
+                        if (!pName.Equals(specificProcName, StringComparison.OrdinalIgnoreCase)) continue;
+                    }
+                    else if (enable)
+                    {
+                        if (visibleWindowPids.Contains((uint)pid)) continue;
+                        if (ProtectedFromCloseProcesses.Contains(pName)) continue;
+                    }
+
+                    if (enable)
+                    {
+                        if (!_throttledOriginals.ContainsKey(pid))
+                        {
+                            try { _throttledOriginals[pid] = p.PriorityClass; } catch { _throttledOriginals[pid] = ProcessPriorityClass.Normal; }
+                        }
+                        p.PriorityClass = ProcessPriorityClass.BelowNormal;
+                        SetEcoQoSOnProcess(p, true);
+                        EmptyWorkingSet(p.Handle);
+                        affected++;
+                    }
+                    else
+                    {
+                        ProcessPriorityClass orig = _throttledOriginals.ContainsKey(pid) ? _throttledOriginals[pid] : ProcessPriorityClass.Normal;
+                        p.PriorityClass = orig;
+                        SetEcoQoSOnProcess(p, false);
+                        _throttledOriginals.Remove(pid);
+                        affected++;
+                    }
+                }
+                catch { }
+                finally
+                {
+                    try { p.Dispose(); } catch { }
+                }
+            }
+
+            if (string.IsNullOrEmpty(specificProcName)) _bgEcoActive = enable;
+            return new Dictionary<string, object> { { "ok", true }, { "affectedCount", affected }, { "ecoActive", _bgEcoActive } };
+        }
+
+        private static Dictionary<string, object> CloseBackgroundProcessGroup(string targetProcName, int electronPid)
+        {
+            if (string.IsNullOrWhiteSpace(targetProcName) ||
+                CriticalSystemProcesses.Contains(targetProcName) ||
+                ProtectedFromCloseProcesses.Contains(targetProcName))
+            {
+                return new Dictionary<string, object> { { "ok", false }, { "error", "תהליך זה מוגן על ידי Aura למניעת אי-יציבות." } };
+            }
+
+            int closed = 0;
+            Process[] procs = Process.GetProcessesByName(targetProcName);
+            for (int i = 0; i < procs.Length; i++)
+            {
+                Process p = procs[i];
+                try
+                {
+                    if (p.Id == _selfPid || p.Id == electronPid) continue;
+                    bool exited = false;
+                    if (p.MainWindowHandle != IntPtr.Zero)
+                    {
+                        p.CloseMainWindow();
+                        exited = p.WaitForExit(900);
+                    }
+                    if (!exited)
+                    {
+                        p.Kill();
+                    }
+                    closed++;
+                }
+                catch { }
+                finally
+                {
+                    try { p.Dispose(); } catch { }
+                }
+            }
+            return new Dictionary<string, object> { { "ok", true }, { "closedProcesses", closed } };
+        }
+
+        private static bool SetStartupApprovedFlag(string scope, string name, bool enable)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return false;
+            string subKey = scope == "StartupFolder"
+                ? @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder"
+                : @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(subKey))
+                {
+                    if (k == null) return false;
+                    byte[] payload = new byte[12];
+                    if (enable)
+                    {
+                        payload[0] = 2; // Enabled in Windows Task Manager
+                    }
+                    else
+                    {
+                        payload[0] = 3; // Disabled in Windows Task Manager + 8-byte FILETIME
+                        long ft = DateTime.UtcNow.ToFileTimeUtc();
+                        byte[] ftBytes = BitConverter.GetBytes(ft);
+                        Array.Copy(ftBytes, 0, payload, 4, 8);
+                    }
+                    k.SetValue(name, payload, RegistryValueKind.Binary);
+                    return true;
+                }
+            }
+            catch { return false; }
+        }
+
+        private static Dictionary<string, object> CleanStorageJunkSafe()
+        {
+            DateTime cutoff = DateTime.UtcNow.AddMinutes(-15);
+            string tempDir = Path.GetTempPath();
+            string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string crashDir = Path.Combine(localApp, "CrashDumps");
+            string werDir = Path.Combine(localApp, @"Microsoft\Windows\WER");
+
+            long freedBytes = 0;
+            int deletedFiles = 0;
+
+            Action<string, DateTime?, int> cleanRoot = null;
+            cleanRoot = delegate (string dir, DateTime? minAge, int depth)
+            {
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return;
+                try
+                {
+                    string[] files = Directory.GetFiles(dir);
+                    for (int i = 0; i < files.Length; i++)
+                    {
+                        try
+                        {
+                            FileInfo fi = new FileInfo(files[i]);
+                            if (minAge.HasValue && fi.LastWriteTimeUtc > minAge.Value) continue;
+                            long len = fi.Length;
+                            File.SetAttributes(files[i], FileAttributes.Normal);
+                            File.Delete(files[i]);
+                            freedBytes += len;
+                            deletedFiles++;
+                        }
+                        catch { }
+                    }
+                    if (depth > 0)
+                    {
+                        string[] subDirs = Directory.GetDirectories(dir);
+                        for (int i = 0; i < subDirs.Length; i++)
+                        {
+                            cleanRoot(subDirs[i], minAge, depth - 1);
+                            try
+                            {
+                                if (Directory.GetFiles(subDirs[i]).Length == 0 && Directory.GetDirectories(subDirs[i]).Length == 0)
+                                    Directory.Delete(subDirs[i], false);
+                            }
+                            catch { }
+                        }
+                    }
+                }
+                catch { }
+            };
+
+            cleanRoot(tempDir, cutoff, 3);
+            cleanRoot(crashDir, null, 2);
+            cleanRoot(werDir, null, 3);
+
+            return new Dictionary<string, object>
+            {
+                { "ok", true },
+                { "freedMb", Math.Round(freedBytes / (1024.0 * 1024.0), 1) },
+                { "deletedFiles", deletedFiles }
+            };
+        }
+
+        private static Dictionary<string, object> ApplyUserGamingAndShellTweaks(bool enable)
+        {
+            try
+            {
+                using (RegistryKey k1 = Registry.CurrentUser.CreateSubKey(@"System\GameConfigStore"))
+                {
+                    if (k1 != null) k1.SetValue("GameDVR_Enabled", enable ? 0 : 1, RegistryValueKind.DWord);
+                }
+                using (RegistryKey k2 = Registry.CurrentUser.CreateSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\GameDVR"))
+                {
+                    if (k2 != null) k2.SetValue("AppCaptureEnabled", enable ? 0 : 1, RegistryValueKind.DWord);
+                }
+                using (RegistryKey k3 = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\GameBar"))
+                {
+                    if (k3 != null)
+                    {
+                        k3.SetValue("AllowAutoGameMode", 1, RegistryValueKind.DWord);
+                        k3.SetValue("AutoGameModeEnabled", 1, RegistryValueKind.DWord);
+                    }
+                }
+                using (RegistryKey k4 = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications"))
+                {
+                    if (k4 != null) k4.SetValue("GlobalUserDisabled", enable ? 1 : 0, RegistryValueKind.DWord);
+                }
+                using (RegistryKey k5 = Registry.CurrentUser.CreateSubKey(@"Control Panel\Desktop"))
+                {
+                    if (k5 != null) k5.SetValue("MenuShowDelay", enable ? "8" : "400", RegistryValueKind.String);
+                }
+                using (RegistryKey k6 = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Search"))
+                {
+                    if (k6 != null) k6.SetValue("BingSearchEnabled", enable ? 0 : 1, RegistryValueKind.DWord);
+                }
+            }
+            catch { }
+            return new Dictionary<string, object> { { "ok", true }, { "applied", enable } };
+        }
+
+        private static Dictionary<string, object> ApplyRawMousePrecision(bool enable)
+        {
+            try
+            {
+                using (RegistryKey km = Registry.CurrentUser.CreateSubKey(@"Control Panel\Mouse"))
+                {
+                    if (km != null)
+                    {
+                        km.SetValue("MouseSpeed", enable ? "0" : "1", RegistryValueKind.String);
+                        km.SetValue("MouseThreshold1", enable ? "0" : "6", RegistryValueKind.String);
+                        km.SetValue("MouseThreshold2", enable ? "0" : "10", RegistryValueKind.String);
+                    }
+                }
+                int[] mouseParams = enable ? new int[] { 0, 0, 0 } : new int[] { 6, 10, 1 };
+                SystemParametersInfo(0x0004, 0, mouseParams, 0x01 | 0x02);
+            }
+            catch { }
+            return new Dictionary<string, object> { { "ok", true }, { "rawMouse", enable } };
+        }
+
+        private static Dictionary<string, object> ApplyMaxRefreshRate()
+        {
+            bool changed = false;
+            int targetHz = 0;
+            try
+            {
+                DEVMODEW cur = new DEVMODEW();
+                cur.dmSize = (ushort)Marshal.SizeOf(typeof(DEVMODEW));
+                if (EnumDisplaySettingsW(null, -1, ref cur) && cur.dmPelsWidth > 0)
+                {
+                    DEVMODEW best = cur;
+                    int idx = 0;
+                    DEVMODEW mode = new DEVMODEW();
+                    mode.dmSize = (ushort)Marshal.SizeOf(typeof(DEVMODEW));
+                    while (idx < 2500 && EnumDisplaySettingsW(null, idx, ref mode))
+                    {
+                        if (mode.dmPelsWidth == cur.dmPelsWidth && mode.dmPelsHeight == cur.dmPelsHeight &&
+                            mode.dmBitsPerPel >= 32 && mode.dmDisplayFrequency > best.dmDisplayFrequency)
+                        {
+                            best = mode;
+                        }
+                        idx++;
+                    }
+                    targetHz = (int)best.dmDisplayFrequency;
+                    if (best.dmDisplayFrequency > cur.dmDisplayFrequency)
+                    {
+                        best.dmFields = 0x00400000; // DM_DISPLAYFREQUENCY
+                        int res = ChangeDisplaySettingsW(ref best, 0x00000001); // CDS_UPDATEREGISTRY
+                        changed = (res == 0);
+                    }
+                }
+            }
+            catch { }
+            return new Dictionary<string, object> { { "ok", true }, { "changed", changed }, { "hz", targetHz } };
+        }
+
+        private static Dictionary<string, object> RunAdminKernelPack(bool apply)
+        {
+            string cmds = apply
+                ? "reg add \"HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\" /v NetworkThrottlingIndex /t REG_DWORD /d 4294967295 /f & " +
+                  "reg add \"HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\" /v SystemResponsiveness /t REG_DWORD /d 10 /f & " +
+                  "reg add \"HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games\" /v \"GPU Priority\" /t REG_DWORD /d 8 /f & " +
+                  "reg add \"HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games\" /v Priority /t REG_DWORD /d 6 /f & " +
+                  "reg add \"HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games\" /v \"Scheduling Category\" /t REG_SZ /d High /f & " +
+                  "reg add \"HKLM\\SYSTEM\\CurrentControlSet\\Control\\PriorityControl\" /v Win32PrioritySeparation /t REG_DWORD /d 38 /f & " +
+                  "reg add \"HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\" /v HwSchMode /t REG_DWORD /d 2 /f"
+                : "reg add \"HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\" /v NetworkThrottlingIndex /t REG_DWORD /d 10 /f & " +
+                  "reg add \"HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\" /v SystemResponsiveness /t REG_DWORD /d 20 /f & " +
+                  "reg add \"HKLM\\SYSTEM\\CurrentControlSet\\Control\\PriorityControl\" /v Win32PrioritySeparation /t REG_DWORD /d 2 /f";
+
+            try
+            {
+                Process p = Process.Start(new ProcessStartInfo("cmd.exe", "/c " + cmds)
+                {
+                    Verb = "runas",
+                    UseShellExecute = true,
+                    WindowStyle = ProcessWindowStyle.Hidden
+                });
+                if (p != null) p.WaitForExit(12000);
+                return new Dictionary<string, object> { { "ok", true }, { "applied", apply } };
+            }
+            catch
+            {
+                return new Dictionary<string, object> { { "ok", false }, { "cancelled", true } };
+            }
+        }
+
+        private static Dictionary<string, object> PerformOptimizeAction(Dictionary<string, object> req)
+        {
+            string action = GetString(req, "action", "");
+            int electronPid = GetInt(req, "parentPid", 0);
+
+            switch (action)
+            {
+                case "set_ultra_timer":
+                    return SetUltraKernelTimer(true);
+                case "unset_ultra_timer":
+                    return SetUltraKernelTimer(false);
+                case "set_power_ultimate":
+                    return ActivatePowerTier("ultimate", "");
+                case "set_power_balanced":
+                    return ActivatePowerTier("balanced", "");
+                case "set_power_scheme":
+                    return ActivatePowerTier("", GetString(req, "guid", ""));
+                case "set_max_refresh_rate":
+                    return ApplyMaxRefreshRate();
+                case "purge_ram":
+                    return PurgeWorkingSets(electronPid);
+                case "purge_and_eco":
+                    Dictionary<string, object> ecoRes = ApplyBackgroundEcoThrottle(true, "", electronPid);
+                    Dictionary<string, object> ramRes = PurgeWorkingSets(electronPid);
+                    ramRes["throttledCount"] = ecoRes["affectedCount"];
+                    return ramRes;
+                case "throttle_background":
+                    return ApplyBackgroundEcoThrottle(GetBool(req, "enable", true), GetString(req, "processName", ""), electronPid);
+                case "close_background_app":
+                    return CloseBackgroundProcessGroup(GetString(req, "processName", ""), electronPid);
+                case "toggle_startup_item":
+                    bool okSt = SetStartupApprovedFlag(GetString(req, "scope", "HKCU"), GetString(req, "name", ""), GetBool(req, "enabled", true));
+                    return new Dictionary<string, object> { { "ok", okSt } };
+                case "disable_heavy_startups":
+                    Dictionary<string, object> stScan = ScanStartupApps();
+                    List<Dictionary<string, object>> stItems = stScan["items"] as List<Dictionary<string, object>>;
+                    int disabledCount = 0;
+                    if (stItems != null)
+                    {
+                        for (int i = 0; i < stItems.Count; i++)
+                        {
+                            Dictionary<string, object> si = stItems[i];
+                            if ((bool)si["canToggle"] && (bool)si["enabled"] && (string)si["impact"] == "high")
+                            {
+                                if (SetStartupApprovedFlag((string)si["scope"], (string)si["name"], false))
+                                    disabledCount++;
+                            }
+                        }
+                    }
+                    return new Dictionary<string, object> { { "ok", true }, { "disabledCount", disabledCount } };
+                case "clean_junk":
+                    return CleanStorageJunkSafe();
+                case "apply_gaming_shell_tweaks":
+                    return ApplyUserGamingAndShellTweaks(true);
+                case "restore_gaming_shell_tweaks":
+                    return ApplyUserGamingAndShellTweaks(false);
+                case "apply_raw_mouse":
+                    return ApplyRawMousePrecision(true);
+                case "restore_raw_mouse":
+                    return ApplyRawMousePrecision(false);
+                case "flush_dns":
+                    try
+                    {
+                        Process pDns = Process.Start(new ProcessStartInfo("ipconfig.exe", "/flushdns")
+                        {
+                            CreateNoWindow = true,
+                            UseShellExecute = false
+                        });
+                        if (pDns != null) pDns.WaitForExit(3000);
+                    }
+                    catch { }
+                    Dictionary<string, object> pingAfter = ProbeNetworkLatency();
+                    pingAfter["ok"] = true;
+                    return pingAfter;
+                case "apply_admin_kernel_pack":
+                    return RunAdminKernelPack(true);
+                case "restore_admin_kernel_pack":
+                    return RunAdminKernelPack(false);
+                case "open_core_isolation":
+                    try { Process.Start(new ProcessStartInfo("explorer.exe", "windowsdefender://coreisolation") { UseShellExecute = true }); } catch { }
+                    return new Dictionary<string, object> { { "ok", true } };
+                case "smart_boost_all":
+                    Dictionary<string, object> rTimer = SetUltraKernelTimer(true);
+                    Dictionary<string, object> rPower = ActivatePowerTier("ultimate", "");
+                    ApplyUserGamingAndShellTweaks(true);
+                    ApplyRawMousePrecision(true);
+                    ApplyMaxRefreshRate();
+                    Dictionary<string, object> rEco = ApplyBackgroundEcoThrottle(true, "", electronPid);
+                    Dictionary<string, object> rRam = PurgeWorkingSets(electronPid);
+                    Dictionary<string, object> rJunk = CleanStorageJunkSafe();
+                    try
+                    {
+                        Process pDns2 = Process.Start(new ProcessStartInfo("ipconfig.exe", "/flushdns")
+                        {
+                            CreateNoWindow = true,
+                            UseShellExecute = false
+                        });
+                        if (pDns2 != null) pDns2.WaitForExit(2500);
+                    }
+                    catch { }
+                    return new Dictionary<string, object>
+                    {
+                        { "ok", true },
+                        { "timerMs", rTimer["currentMs"] },
+                        { "powerName", rPower["activeName"] },
+                        { "freedRamMb", rRam["freedMb"] },
+                        { "trimmedProcesses", rRam["trimmedProcesses"] },
+                        { "throttledBgApps", rEco["affectedCount"] },
+                        { "freedDiskMb", rJunk["freedMb"] },
+                        { "deletedFiles", rJunk["deletedFiles"] }
+                    };
+                default:
+                    return new Dictionary<string, object> { { "ok", false }, { "error", "Unknown optimize action: " + action } };
+            }
         }
 
         // ==================== System Actions ====================

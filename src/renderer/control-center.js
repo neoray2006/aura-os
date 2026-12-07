@@ -9,6 +9,7 @@
 
   // Inject bespoke crisp SVG icons everywhere (Zero emojis)
   document.getElementById('brandJewel').innerHTML = window.AuraUI.icon('orb', 17);
+  document.getElementById('topPerfBtn').innerHTML = `${window.AuraUI.icon('gauge', 14)} <span>מעבדת ביצועים</span>`;
   document.getElementById('topAiBtn').innerHTML = `${window.AuraUI.icon('sparkle', 14)} <span>Aura AI</span>`;
   document.getElementById('topCmdBtn').innerHTML = `${window.AuraUI.icon('search', 14)} <span>Alt+Space</span>`;
   document.getElementById('topResetBtn').innerHTML = `${window.AuraUI.icon('reset', 14)} <span>איפוס ל-Windows רגיל</span>`;
@@ -61,6 +62,10 @@
     b.addEventListener('click', () => window.aura.windowControl(b.dataset.win));
   });
   document.getElementById('quitFullBtn').onclick = () => window.aura.windowControl('quit-app');
+  document.getElementById('topPerfBtn').onclick = () => {
+    window.AuraUI.sfx.tap();
+    window.aura.openOptimizerWindow();
+  };
   document.getElementById('topAiBtn').onclick = () => {
     window.AuraUI.sfx.tap();
     window.aura.openAiWindow();

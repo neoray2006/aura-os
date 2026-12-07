@@ -194,6 +194,22 @@
 
     const SYSTEM_COMMANDS = [
       {
+        title: 'פתח את Aura Core — מעבדת סריקה ושיפור ביצועים למחשב (Alt+O)',
+        sub: 'סריקת ליבת Windows, טיימר 0.5ms, חשמל Ultimate, דחיסת RAM וניהול Boot',
+        tag: 'OPTIMIZER',
+        svg: 'gauge',
+        kw: 'optimizer performance boost fps ram cpu speed שיפור ביצועים האצה זיכרון ניקוי משחקים סריקה',
+        run: () => window.aura.openOptimizerWindow()
+      },
+      {
+        title: 'בצע שחרור זיכרון RAM וריסון תהליכי רקע (Smart RAM & EcoQoS)',
+        sub: 'מפנה מיידית דפי RAM רדומים ומעביר תהליכי רקע למצב יעילות ללא סגירת תוכנות',
+        tag: 'BOOST',
+        svg: 'zap',
+        kw: 'ram clean memory purge eco שחרור זיכרון דחיסה ריסון רקע',
+        run: () => window.aura.runOptimizeAction({ action: 'purge_and_eco' })
+      },
+      {
         title: 'פתח את Aura AI — במאי סידור המסך ועוזר ענן (Alt+A)',
         sub: 'שליטה חכמה בסדר הווידג׳טים, העיצוב, המשימות והמחשב',
         tag: 'AI DIRECTOR',

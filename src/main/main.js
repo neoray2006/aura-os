@@ -43,6 +43,7 @@ if (!gotLock && !isVerifyMode) {
 }
 
 let controlWindow = null;
+let optimizerWindow = null;
 let capsuleWindow = null;
 let dockWindow = null;
 let desktopWindow = null;
@@ -287,7 +288,7 @@ function getFullState() {
 }
 
 function allWindows() {
-  return [controlWindow, capsuleWindow, dockWindow, desktopWindow, launcherWindow, aiWindow].filter(
+  return [controlWindow, optimizerWindow, capsuleWindow, dockWindow, desktopWindow, launcherWindow, aiWindow].filter(
     (w) => w && !w.isDestroyed()
   );
 }
@@ -348,7 +349,7 @@ function broadcastState() {
 }
 
 function broadcastTelemetry() {
-  for (const win of [controlWindow, capsuleWindow, dockWindow, desktopWindow]) {
+  for (const win of [controlWindow, optimizerWindow, capsuleWindow, dockWindow, desktopWindow]) {
     if (win && !win.isDestroyed()) {
       win.webContents.send('aura:telemetry', lastTelemetry);
     }
@@ -568,6 +569,52 @@ function createControlWindow() {
       controlWindow.hide();
     }
   });
+}
+
+function createOptimizerWindow() {
+  if (optimizerWindow && !optimizerWindow.isDestroyed()) {
+    optimizerWindow.show();
+    optimizerWindow.focus();
+    return;
+  }
+
+  optimizerWindow = new BrowserWindow({
+    width: 1140,
+    height: 790,
+    minWidth: 940,
+    minHeight: 640,
+    frame: false,
+    backgroundColor: '#070910',
+    title: 'Aura Core // Performance Lab',
+    icon: createTrayIconImage(),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+
+  optimizerWindow.loadFile(path.join(__dirname, '../renderer/optimizer.html'));
+
+  optimizerWindow.on('close', (e) => {
+    if (!isQuitting && !isVerifyMode) {
+      e.preventDefault();
+      optimizerWindow.hide();
+    }
+  });
+}
+
+function toggleOptimizerWindow() {
+  if (!optimizerWindow || optimizerWindow.isDestroyed()) {
+    createOptimizerWindow();
+    return;
+  }
+  if (optimizerWindow.isVisible()) {
+    optimizerWindow.hide();
+  } else {
+    optimizerWindow.show();
+    optimizerWindow.focus();
+  }
 }
 
 function getCapsuleBounds() {
@@ -991,6 +1038,7 @@ function rebuildTrayMenu() {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'פתח את Aura Studio 2.0', click: () => createControlWindow() },
+      { label: 'Aura Core — מעבדת שיפור ביצועים (Alt+O)', click: () => createOptimizerWindow() },
       { label: 'Aura Cloud AI — עוזר חכם חינמי (Alt+A)', click: () => toggleAiWindow() },
       { label: 'שורת פקודות מרחבית (Alt+Space)', click: () => toggleLauncher() },
       { type: 'separator' },
@@ -1862,6 +1910,70 @@ function registerIpc() {
     }
   });
 
+  ipcMain.on('aura:open-optimizer', () => createOptimizerWindow());
+  ipcMain.on('aura:toggle-optimizer', () => toggleOptimizerWindow());
+  ipcMain.on('aura:optimizer-win-control', (_e, action) => {
+    if (!optimizerWindow || optimizerWindow.isDestroyed()) return;
+    if (action === 'minimize') optimizerWindow.minimize();
+    else if (action === 'maximize') {
+      if (optimizerWindow.isMaximized()) optimizerWindow.unmaximize();
+      else optimizerWindow.maximize();
+    } else if (action === 'close') {
+      optimizerWindow.hide();
+    }
+  });
+
+  ipcMain.handle('aura:scan-performance', async (_e, opts) => {
+    if (!nativeBridge) return { ok: false, error: 'Native performance engine unavailable' };
+    try {
+      const scan = await nativeBridge.call(
+        'scan_performance',
+        { parentPid: process.pid, ...(opts && typeof opts === 'object' ? opts : {}) },
+        22000
+      );
+      if (scan && scan.backgroundProcesses && Array.isArray(scan.backgroundProcesses.items)) {
+        for (const item of scan.backgroundProcesses.items) {
+          if (item.exePath) {
+            item.iconDataUrl = await resolveIconDataUrl(item.exePath);
+          }
+        }
+      }
+      if (scan && scan.startup && Array.isArray(scan.startup.items)) {
+        for (const item of scan.startup.items) {
+          if (item.exePath) {
+            item.iconDataUrl = await resolveIconDataUrl(item.exePath);
+          }
+        }
+      }
+      if (scan && typeof scan === 'object') {
+        scan.autoGamingGuard = config.optimizer ? config.optimizer.autoGamingGuard !== false : true;
+      }
+      return scan;
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : 'שגיאה בסריקת ביצועי המערכת' };
+    }
+  });
+
+  ipcMain.handle('aura:optimize-action', async (_e, payload) => {
+    if (!payload || typeof payload !== 'object') return { ok: false };
+    if (payload.action === 'toggle_auto_gaming_guard') {
+      const cur = config.optimizer ? config.optimizer.autoGamingGuard !== false : true;
+      const next = typeof payload.enable === 'boolean' ? payload.enable : !cur;
+      await applyConfigUpdate({ optimizer: { ...(config.optimizer || {}), autoGamingGuard: next } });
+      return { ok: true, autoGamingGuard: next };
+    }
+    if (!nativeBridge) return { ok: false, error: 'Native performance engine unavailable' };
+    try {
+      return await nativeBridge.call(
+        'optimize_action',
+        { parentPid: process.pid, ...payload },
+        25000
+      );
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : 'הפעולה נכשלה' };
+    }
+  });
+
   ipcMain.on('aura:toggle-launcher', () => toggleLauncher());
   ipcMain.on('aura:hide-launcher', () => {
     if (launcherWindow && !launcherWindow.isDestroyed()) launcherWindow.hide();
@@ -2327,11 +2439,15 @@ app.whenReady().then(async () => {
   createLauncherWindow();
   createAiWindow(true);
   createControlWindow();
+  if (process.argv.includes('--open-optimizer') || isVerifyMode) {
+    createOptimizerWindow();
+  }
   createSystemTray();
 
   try {
     globalShortcut.register('Alt+Space', () => toggleLauncher());
     globalShortcut.register('Alt+A', () => toggleAiWindow());
+    globalShortcut.register('Alt+O', () => toggleOptimizerWindow());
     globalShortcut.register('Alt+D', async () => {
       await applyConfigUpdate({ desktop: { nativeIconsVisible: !config.desktop.nativeIconsVisible } });
     });
@@ -2368,6 +2484,7 @@ app.whenReady().then(async () => {
     const rendererErrors = [];
     for (const [name, win] of [
       ['control', controlWindow],
+      ['optimizer', optimizerWindow],
       ['capsule', capsuleWindow],
       ['dock', dockWindow],
       ['desktop', desktopWindow],
@@ -2391,7 +2508,7 @@ app.whenReady().then(async () => {
         fs.mkdirSync(outDir, { recursive: true });
       }
 
-      // 1. Capture Aura Studio (including navigating to the new AI tab) before hiding it for desktop screen proof
+      // 1. Capture Aura Studio & Aura Core Performance Optimizer before hiding them for desktop screen proof
       if (outDir && controlWindow && !controlWindow.isDestroyed()) {
         try {
           controlWindow.webContents.send('aura:navigate-tab', 'ai');
@@ -2399,6 +2516,31 @@ app.whenReady().then(async () => {
           const imgStudio = await controlWindow.webContents.capturePage();
           fs.writeFileSync(path.join(outDir, 'v2-studio.png'), imgStudio.toPNG());
         } catch (_) {}
+      }
+      let optimizerVerify = null;
+      if (optimizerWindow && !optimizerWindow.isDestroyed()) {
+        try {
+          await new Promise((r) => setTimeout(r, 900));
+          if (outDir) {
+            const imgOpt = await optimizerWindow.webContents.capturePage();
+            fs.writeFileSync(path.join(outDir, 'v2-optimizer.png'), imgOpt.toPNG());
+          }
+          if (nativeBridge) {
+            const pScan = await nativeBridge.call('scan_performance', { parentPid: process.pid, skipPing: true }, 12000);
+            optimizerVerify = {
+              ok: !!pScan?.ok,
+              healthScore: pScan?.healthScore,
+              cpu: pScan?.hardware?.cpuName,
+              gpu: pScan?.hardware?.gpuName,
+              findingsCount: Array.isArray(pScan?.findings) ? pScan.findings.length : 0,
+              startupCount: pScan?.startup?.totalCount || 0,
+              bgGroups: pScan?.backgroundProcesses?.totalGroups || 0
+            };
+          }
+        } catch (err) {
+          optimizerVerify = { ok: false, error: err.message };
+        }
+        optimizerWindow.hide();
       }
 
       // 2. Hide Studio so real CopyFromScreen shows the full desktop, widgets, stacks, capsule, dock, and AI window
@@ -2474,6 +2616,7 @@ app.whenReady().then(async () => {
         rendererErrors,
         scannedAppsCount: scannedApps.length,
         desktopItemsCount: desktopItems.length,
+        optimizerVerify,
         realScreenCapture,
         aiDirectorTest: {
           beforePreset,
@@ -2500,6 +2643,7 @@ app.whenReady().then(async () => {
         },
         windowsOpen: {
           control: !!(controlWindow && !controlWindow.isDestroyed()),
+          optimizer: !!(optimizerWindow && !optimizerWindow.isDestroyed()),
           capsule: !!(capsuleWindow && !capsuleWindow.isDestroyed()),
           dock: !!(dockWindow && !dockWindow.isDestroyed()),
           desktop: !!(desktopWindow && !desktopWindow.isDestroyed()),

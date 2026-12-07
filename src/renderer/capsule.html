@@ -344,7 +344,7 @@
             <span class="mono-tag" id="capRamText">RAM 0%</span>
             <div class="vital-track"><div id="capRamFill" class="vital-fill" style="width:45%"></div></div>
           </div>
-          <span class="mono-tag" style="color:var(--accent);">AURA OS 2.5</span>
+          <button id="qaPerf" class="scene-mini-pill" style="border-color:color-mix(in srgb,var(--accent) 55%,var(--border));color:var(--accent);display:inline-flex;align-items:center;gap:5px;" title="פתח מעבדת סריקה ושיפור ביצועים (Alt+O)"></button>
         </div>
       </div>
     </div>
@@ -371,6 +371,7 @@
     document.getElementById('qaAi').innerHTML = `${window.AuraUI.icon('sparkle', 15)} <span>Aura AI</span>`;
     document.getElementById('qaWorld').innerHTML = `${window.AuraUI.icon('worlds', 15)} <span>החלף עולם</span>`;
     document.getElementById('qaClean').innerHTML = `${window.AuraUI.icon('eye', 15)} <span>ניקוי מסך</span>`;
+    document.getElementById('qaPerf').innerHTML = `${window.AuraUI.icon('gauge', 13)} <span>שפר ביצועים</span>`;
 
     function setIgnore(ig) {
       if (lastIgnore !== ig) {
@@ -425,6 +426,11 @@
     document.getElementById('qaClean').onclick = () => {
       window.AuraUI.sfx.tap();
       window.aura.toggleCleanView();
+    };
+    document.getElementById('qaPerf').onclick = (e) => {
+      e.stopPropagation();
+      window.AuraUI.sfx.tap();
+      window.aura.openOptimizerWindow();
     };
 
     document.querySelectorAll('#capScenesStrip .scene-mini-pill').forEach((btn) => {

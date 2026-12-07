@@ -535,6 +535,30 @@
       });
       pinnedRow.appendChild(aiSlot);
 
+      const perfSlot = createSvgSlot('מעבדת שיפור ביצועים (Alt+O)', 'gauge', false, () =>
+        window.aura.toggleOptimizerWindow()
+      );
+      perfSlot.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        showCtxMenu(perfSlot, [
+          { label: 'פתח מעבדת שיפור ביצועים (Alt+O)', icon: 'gauge', run: () => window.aura.openOptimizerWindow() },
+          {
+            label: 'שחרר ודחוס זיכרון RAM כעת',
+            icon: 'zap',
+            run: () => window.aura.runOptimizeAction({ action: 'purge_and_eco' })
+          },
+          {
+            label: 'בצע Smart Boost מלא למחשב',
+            icon: 'shield',
+            run: () => {
+              window.aura.openOptimizerWindow();
+              window.aura.runOptimizeAction({ action: 'smart_boost_all' });
+            }
+          }
+        ]);
+      });
+      pinnedRow.appendChild(perfSlot);
+
       pinnedRow.appendChild(
         createSvgSlot('שורת פקודה (Alt+Space)', 'search', false, () => window.aura.toggleLauncher())
       );

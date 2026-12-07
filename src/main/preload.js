@@ -42,6 +42,13 @@ contextBridge.exposeInMainWorld('aura', {
   deleteClipboardItem: (id) => ipcRenderer.invoke('aura:clipboard-delete', id),
   clearClipboardHistory: () => ipcRenderer.invoke('aura:clipboard-clear'),
 
+  // Aura Core // Deep System Performance Scanner & Optimizer
+  openOptimizerWindow: () => ipcRenderer.send('aura:open-optimizer'),
+  toggleOptimizerWindow: () => ipcRenderer.send('aura:toggle-optimizer'),
+  optimizerWindowControl: (action) => ipcRenderer.send('aura:optimizer-win-control', action),
+  scanPerformance: (opts) => ipcRenderer.invoke('aura:scan-performance', opts),
+  runOptimizeAction: (payload) => ipcRenderer.invoke('aura:optimize-action', payload),
+
   rescanApps: () => ipcRenderer.invoke('aura:rescan-apps'),
   applyDesktopIconPack: (items) => ipcRenderer.invoke('aura:apply-icon-pack', items),
   restoreDesktopIcons: () => ipcRenderer.invoke('aura:restore-icons'),

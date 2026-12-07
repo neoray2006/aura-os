@@ -224,6 +224,9 @@ const DEFAULT_CONFIG = {
     customBaseUrl: '',
     alwaysOnTop: true,
     compactMode: false
+  },
+  optimizer: {
+    autoGamingGuard: true
   }
 };
 

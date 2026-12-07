@@ -1,0 +1,1677 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>Aura Core // מעבדת שיפור ביצועים</title>
+  <link rel="stylesheet" href="shared.css" />
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      background: var(--bg-app);
+      color: var(--text);
+      overflow: hidden;
+    }
+
+    .opt-ambient {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(640px circle at 14% 8%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 65%),
+        radial-gradient(540px circle at 88% 92%, color-mix(in srgb, var(--accent2) 13%, transparent), transparent 65%);
+      z-index: 0;
+    }
+
+    .opt-shell {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Draggable Top Chrome */
+    .opt-topbar {
+      height: 58px;
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(7, 9, 16, 0.72);
+      backdrop-filter: blur(22px);
+      -webkit-app-region: drag;
+      flex-shrink: 0;
+    }
+    body.light-mode .opt-topbar {
+      background: rgba(250, 248, 245, 0.85);
+    }
+
+    .brand-cluster {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
+    }
+    .brand-core-badge {
+      width: 34px;
+      height: 34px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 6px 18px -4px color-mix(in srgb, var(--accent) 65%, transparent);
+      flex-shrink: 0;
+    }
+    .brand-titles {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .brand-main {
+      font-size: 13.5px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .brand-hw-sub {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      direction: ltr;
+      text-align: right;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      -webkit-app-region: no-drag;
+      flex-shrink: 0;
+    }
+
+    .scan-btn {
+      padding: 7px 13px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.08);
+      color: var(--text);
+      font-family: var(--font-hebrew);
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .scan-btn:hover {
+      border-color: var(--border-hi);
+      background: rgba(148, 163, 184, 0.15);
+    }
+    .scan-btn.busy svg {
+      animation: spin360 0.85s linear infinite;
+    }
+    @keyframes spin360 {
+      to { transform: rotate(360deg); }
+    }
+
+    .boost-hero-btn {
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: none;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #ffffff;
+      font-family: var(--font-hebrew);
+      font-size: 12.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      box-shadow: 0 8px 22px -6px color-mix(in srgb, var(--accent) 65%, transparent);
+      transition: transform 0.16s ease, opacity 0.16s ease;
+    }
+    .boost-hero-btn:hover {
+      transform: translateY(-1px);
+    }
+    .boost-hero-btn:disabled {
+      opacity: 0.6;
+      cursor: wait;
+      transform: none;
+    }
+
+    .win-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .win-btn:hover {
+      background: rgba(148, 163, 184, 0.14);
+      color: var(--text);
+    }
+    .win-btn.close:hover {
+      background: rgba(239, 68, 68, 0.22);
+      color: #f87171;
+    }
+
+    /* Main Scroll Body */
+    .opt-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px 22px 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Hero Telemetry Grid */
+    .hero-bento-grid {
+      display: grid;
+      grid-template-columns: 248px repeat(4, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 1060px) {
+      .hero-bento-grid {
+        grid-template-columns: 230px repeat(2, 1fr);
+      }
+    }
+
+    .bento-card {
+      padding: 14px 16px;
+      border-radius: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    /* Radial Health Score Card */
+    .score-card {
+      flex-direction: row;
+      align-items: center;
+      gap: 14px;
+      background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 13%, rgba(15, 23, 42, 0.72)), rgba(9, 13, 24, 0.85));
+    }
+    body.light-mode .score-card {
+      background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 12%, #ffffff), #f5f3ef);
+    }
+    .ring-wrap {
+      position: relative;
+      width: 78px;
+      height: 78px;
+      flex-shrink: 0;
+    }
+    .ring-wrap svg {
+      width: 78px;
+      height: 78px;
+      transform: rotate(-90deg);
+    }
+    .ring-track {
+      fill: none;
+      stroke: rgba(148, 163, 184, 0.18);
+      stroke-width: 6.5;
+    }
+    .ring-progress {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 6.5;
+      stroke-linecap: round;
+      stroke-dasharray: 213.6;
+      stroke-dashoffset: 213.6;
+      transition: stroke-dashoffset 0.65s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.3s ease;
+    }
+    .ring-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      direction: ltr;
+    }
+    .score-digits {
+      font-size: 22px;
+      font-weight: 800;
+      line-height: 1;
+    }
+    .score-max {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+    .score-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    .score-grade {
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .score-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      line-height: 1.38;
+    }
+    .scan-ts-tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--accent);
+    }
+
+    .bento-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .bento-kicker {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .bento-kicker svg {
+      color: var(--accent);
+    }
+    .bento-big-val {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      direction: ltr;
+      text-align: right;
+    }
+    .bento-detail-line {
+      font-size: 11.3px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .bento-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 2px;
+    }
+
+    .mini-action-pill {
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+      background: color-mix(in srgb, var(--accent) 13%, transparent);
+      color: var(--text);
+      font-family: var(--font-hebrew);
+      font-size: 10.8px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+    .mini-action-pill:hover {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: transparent;
+    }
+
+    .spark-canvas {
+      width: 100%;
+      height: 26px;
+      display: block;
+    }
+
+    .progress-slim {
+      width: 100%;
+      height: 5px;
+      border-radius: 99px;
+      background: rgba(148, 163, 184, 0.18);
+      overflow: hidden;
+    }
+    .progress-slim > div {
+      height: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      transition: width 0.35s ease;
+    }
+
+    /* Navigation Tabs */
+    .nav-strip-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .opt-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px;
+      border-radius: 15px;
+      background: rgba(148, 163, 184, 0.07);
+      border: 1px solid var(--border);
+    }
+    .opt-tab {
+      padding: 7px 14px;
+      border-radius: 11px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--font-hebrew);
+      font-size: 12.3px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .opt-tab:hover {
+      color: var(--text);
+    }
+    .opt-tab.active {
+      background: color-mix(in srgb, var(--accent) 22%, rgba(15, 23, 42, 0.6));
+      color: var(--text);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+    }
+    body.light-mode .opt-tab.active {
+      background: color-mix(in srgb, var(--accent) 18%, #ffffff);
+    }
+    .tab-count {
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      background: rgba(148, 163, 184, 0.18);
+    }
+
+    .filter-pills {
+      display: flex;
+      gap: 6px;
+    }
+    .filter-pill {
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--font-hebrew);
+      font-size: 11.2px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .filter-pill.active {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 18%, transparent);
+      color: var(--text);
+    }
+
+    .tab-pane {
+      display: none;
+      flex-direction: column;
+      gap: 11px;
+      animation: fadeSlide 0.2s ease-out;
+    }
+    .tab-pane.active {
+      display: flex;
+    }
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Tab 1: Deep Forensic Findings Cards */
+    .finding-card {
+      padding: 15px 18px;
+      border-radius: 18px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 18px;
+      transition: border-color 0.18s ease;
+    }
+    .finding-card.improvable {
+      border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+    }
+    .finding-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .finding-badges {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+    .st-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 10.8px;
+      font-weight: 700;
+    }
+    .st-badge.improvable {
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fbbf24;
+    }
+    body.light-mode .st-badge.improvable { color: #b45309; }
+    .st-badge.optimal {
+      background: rgba(34, 197, 94, 0.15);
+      border: 1px solid rgba(34, 197, 94, 0.42);
+      color: #4ade80;
+    }
+    body.light-mode .st-badge.optimal { color: #15803d; }
+    .st-badge.advisory {
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      color: #38bdf8;
+    }
+    body.light-mode .st-badge.advisory { color: #0369a1; }
+
+    .cat-tag {
+      font-size: 10.8px;
+      color: var(--text-muted);
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.1);
+    }
+    .impact-tag {
+      font-size: 10.8px;
+      font-weight: 600;
+      color: var(--accent);
+    }
+    .admin-tag {
+      font-family: var(--font-mono);
+      font-size: 9.8px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(168, 85, 247, 0.16);
+      border: 1px solid rgba(168, 85, 247, 0.4);
+      color: #c084fc;
+    }
+
+    .finding-title {
+      font-size: 14.5px;
+      font-weight: 700;
+      margin: 0;
+    }
+    .finding-desc {
+      font-size: 12.1px;
+      color: var(--text-muted);
+      line-height: 1.5;
+      margin: 0;
+    }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 2px;
+    }
+    .cmp-box {
+      padding: 7px 11px;
+      border-radius: 11px;
+      background: rgba(0, 0, 0, 0.2);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    body.light-mode .cmp-box {
+      background: rgba(255, 255, 255, 0.65);
+    }
+    .cmp-lbl {
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+    .cmp-val {
+      font-family: var(--font-mono);
+      font-size: 11.4px;
+      font-weight: 600;
+      text-align: right;
+    }
+    .ltr-chip {
+      direction: ltr;
+      unicode-bidi: isolate;
+      display: inline-block;
+    }
+    .cmp-box.target .cmp-val {
+      color: #4ade80;
+    }
+    body.light-mode .cmp-box.target .cmp-val {
+      color: #15803d;
+    }
+
+    .finding-cta-col {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: center;
+      align-self: center;
+      flex-shrink: 0;
+    }
+    .act-btn {
+      padding: 9px 15px;
+      border-radius: 12px;
+      border: 1px solid var(--border-hi);
+      background: rgba(148, 163, 184, 0.1);
+      color: var(--text);
+      font-family: var(--font-hebrew);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+    .act-btn.primary {
+      background: var(--accent);
+      border-color: transparent;
+      color: #ffffff;
+      box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--accent) 70%, transparent);
+    }
+    .act-btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      filter: brightness(1.08);
+    }
+    .act-btn:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
+    /* Section Toolbar Banner */
+    .pane-toolbar {
+      padding: 13px 16px;
+      border-radius: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .toolbar-info {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .toolbar-title {
+      font-size: 13.8px;
+      font-weight: 700;
+    }
+    .toolbar-sub {
+      font-size: 11.8px;
+      color: var(--text-muted);
+    }
+    .toolbar-btns {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Process & Startup Rows */
+    .rows-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .app-row {
+      padding: 10px 14px;
+      border-radius: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .app-row-left {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
+      flex: 1;
+    }
+    .app-ico-box {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: rgba(148, 163, 184, 0.1);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+    .app-ico-box img {
+      width: 24px;
+      height: 24px;
+      object-fit: contain;
+    }
+    .app-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .app-name-line {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .app-sub-cmd {
+      font-family: var(--font-mono);
+      font-size: 10.3px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 460px;
+      direction: ltr;
+      text-align: right;
+    }
+
+    .micro-pill {
+      padding: 1.5px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.1);
+      color: var(--text-muted);
+    }
+    .micro-pill.eco {
+      background: rgba(34, 197, 94, 0.15);
+      border-color: rgba(34, 197, 94, 0.45);
+      color: #4ade80;
+    }
+    .micro-pill.silent {
+      background: rgba(245, 158, 11, 0.13);
+      border-color: rgba(245, 158, 11, 0.35);
+      color: #fbbf24;
+    }
+    .micro-pill.high {
+      background: rgba(239, 68, 68, 0.15);
+      border-color: rgba(239, 68, 68, 0.42);
+      color: #f87171;
+    }
+
+    .app-row-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .ram-meter-col {
+      width: 118px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+      direction: ltr;
+    }
+    .ram-mb-txt {
+      font-family: var(--font-mono);
+      font-size: 11.8px;
+      font-weight: 700;
+    }
+
+    .row-mini-btn {
+      padding: 6px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.08);
+      color: var(--text);
+      font-family: var(--font-hebrew);
+      font-size: 11px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .row-mini-btn:hover:not(:disabled) {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 18%, transparent);
+    }
+    .row-mini-btn.danger:hover:not(:disabled) {
+      border-color: rgba(239, 68, 68, 0.55);
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+    }
+    .row-mini-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    /* Tab 4: Power, Storage & Network Two-Column Grid */
+    .deep-lab-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    @media (max-width: 980px) {
+      .deep-lab-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .lab-panel {
+      padding: 16px 18px;
+      border-radius: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .scheme-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .scheme-btn {
+      padding: 10px 13px;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.06);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      font-family: var(--font-hebrew);
+      transition: all 0.16s ease;
+    }
+    .scheme-btn:hover {
+      border-color: var(--border-hi);
+    }
+    .scheme-btn.active {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 16%, transparent);
+    }
+
+    .storage-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .stor-box {
+      padding: 11px 12px;
+      border-radius: 14px;
+      background: rgba(0, 0, 0, 0.2);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    body.light-mode .stor-box {
+      background: rgba(255, 255, 255, 0.7);
+    }
+
+    /* Toast Banner */
+    .opt-toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      padding: 10px 18px;
+      border-radius: 999px;
+      background: var(--surface-elevated);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 99;
+    }
+    .opt-toast.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div class="opt-ambient"></div>
+
+  <div class="opt-shell">
+    <!-- Top Chrome -->
+    <header class="opt-topbar">
+      <div class="brand-cluster">
+        <div class="brand-core-badge" id="brandBadgeIco"></div>
+        <div class="brand-titles">
+          <div class="brand-main">
+            <span>AURA CORE // מעבדת שיפור ביצועים</span>
+          </div>
+          <div class="brand-hw-sub" id="hwHeaderSummary">סורק חומרה וליבת Windows 11...</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="rescanBtn" class="scan-btn" title="בצע סריקת עומק מחדש"></button>
+        <button id="smartBoostBtn" class="boost-hero-btn" title="בצע את כל שיפורי הביצועים הבטוחים בלחיצה אחת"></button>
+        <button class="win-btn" id="optMinBtn" title="מזער"></button>
+        <button class="win-btn" id="optMaxBtn" title="הגדל / שחזר"></button>
+        <button class="win-btn close" id="optCloseBtn" title="סגור"></button>
+      </div>
+    </header>
+
+    <!-- Content -->
+    <main class="opt-content">
+      <!-- Hero Real-Time Bento Strip -->
+      <section class="hero-bento-grid">
+        <div class="bento-card aura-surface score-card">
+          <div class="ring-wrap">
+            <svg viewBox="0 0 80 80">
+              <circle class="ring-track" cx="40" cy="40" r="34"></circle>
+              <circle class="ring-progress" id="scoreRingCircle" cx="40" cy="40" r="34"></circle>
+            </svg>
+            <div class="ring-center">
+              <span class="score-digits num-display" id="scoreVal">--</span>
+              <span class="score-max">/100</span>
+            </div>
+          </div>
+          <div class="score-meta">
+            <div class="scan-ts-tag" id="scanTimeLabel">SCANNING...</div>
+            <div class="score-grade" id="scoreGradeText">מנתח מערכת...</div>
+            <div class="score-sub" id="scoreSubText">בודק ליבה, חשמל, זיכרון והזנקה</div>
+          </div>
+        </div>
+
+        <!-- CPU & Kernel Timer -->
+        <div class="bento-card aura-surface">
+          <div class="bento-head">
+            <span class="bento-kicker" id="kickerCpu"></span>
+            <span class="micro-pill" id="timerBadge">-- ms</span>
+          </div>
+          <div class="bento-big-val num-display" id="liveCpuVal">0%</div>
+          <canvas id="cpuSparkCanvas" class="spark-canvas" width="200" height="26"></canvas>
+          <div class="bento-detail-line" id="cpuModelLine">טוען נתוני מעבד...</div>
+        </div>
+
+        <!-- Physical RAM & Working Set -->
+        <div class="bento-card aura-surface">
+          <div class="bento-head">
+            <span class="bento-kicker" id="kickerRam"></span>
+            <button class="mini-action-pill" id="quickPurgeRamBtn">שחרר RAM</button>
+          </div>
+          <div class="bento-big-val num-display" id="liveRamVal">-- / -- GB</div>
+          <div class="progress-slim"><div id="liveRamBar" style="width:45%"></div></div>
+          <div class="bento-detail-line" id="ramBgLine">מחשב דפי זיכרון ברקע...</div>
+        </div>
+
+        <!-- GPU, Refresh Rate & Zero-Overhead Gaming Guard -->
+        <div class="bento-card aura-surface">
+          <div class="bento-head">
+            <span class="bento-kicker" id="kickerGpu"></span>
+            <span class="micro-pill eco" id="hzBadge">-- Hz</span>
+          </div>
+          <div class="bento-big-val num-display" id="gpuShortVal" style="font-size:15.5px;">GPU</div>
+          <div class="bento-foot">
+            <span style="font-size:11px;color:var(--text-muted);">הגנת 0% GPU במשחקים</span>
+            <label class="aura-switch" style="transform:scale(0.84);transform-origin:left center;" title="משהה אוטומטית שיידרים של Aura כשמשחק מסך-מלא פעיל">
+              <input type="checkbox" id="autoGamingGuardToggle" checked />
+              <span class="aura-switch-track"></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- SSD Junk & Network Ping -->
+        <div class="bento-card aura-surface">
+          <div class="bento-head">
+            <span class="bento-kicker" id="kickerDisk"></span>
+            <button class="mini-action-pill" id="quickCleanJunkBtn">נקה מטמון</button>
+          </div>
+          <div class="bento-big-val num-display" id="junkMbVal">-- MB</div>
+          <div class="bento-foot">
+            <span class="bento-detail-line" id="diskFreeLine">פנוי בכונן: -- GB</span>
+            <span class="micro-pill" id="pingBadge">Ping --ms</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tabs Navigation & Filter Bar -->
+      <div class="nav-strip-bar">
+        <div class="opt-tabs" id="optTabs">
+          <button class="opt-tab active" data-tab="findings">
+            <span id="tabIcoFindings"></span>
+            <span>ממצאי עומק וליבה</span>
+            <span class="tab-count" id="findingsCountBadge">0</span>
+          </button>
+          <button class="opt-tab" data-tab="processes">
+            <span id="tabIcoProcs"></span>
+            <span>תהליכי רקע ו-EcoQoS</span>
+            <span class="tab-count" id="procsCountBadge">0</span>
+          </button>
+          <button class="opt-tab" data-tab="startup">
+            <span id="tabIcoStartup"></span>
+            <span>הזנקת מערכת (Boot)</span>
+            <span class="tab-count" id="startupCountBadge">0</span>
+          </button>
+          <button class="opt-tab" data-tab="lab">
+            <span id="tabIcoLab"></span>
+            <span>חשמל, אחסון ורשת</span>
+          </button>
+        </div>
+
+        <div class="filter-pills" id="findingsFilters">
+          <button class="filter-pill active" data-filter="all">כל הממצאים</button>
+          <button class="filter-pill" data-filter="improvable">ניתן לשיפור כעת</button>
+          <button class="filter-pill" data-filter="optimal">מותאם למיטב</button>
+        </div>
+      </div>
+
+      <!-- TAB 1: Deep Forensic Findings -->
+      <section id="pane-findings" class="tab-pane active"></section>
+
+      <!-- TAB 2: Background Processes & EcoQoS Profiler -->
+      <section id="pane-processes" class="tab-pane">
+        <div class="pane-toolbar aura-surface">
+          <div class="toolbar-info">
+            <div class="toolbar-title">ניהול זיכרון חי וריסון תהליכי רקע (Windows 11 EcoQoS)</div>
+            <div class="toolbar-sub" id="procToolbarSub">אפליקציות שרצות בשקט ברקע ללא חלון גוזלות זמן מעבד ומטמון L3 מהמשחק או מהתוכנה הפעילה.</div>
+          </div>
+          <div class="toolbar-btns">
+            <button class="act-btn primary" id="ecoAllBgBtn">רסן תהליכי רקע שקטים + דחוס RAM</button>
+            <button class="act-btn" id="restoreNormalPrioBtn">שחזר עדיפות רגילה לכולם</button>
+          </div>
+        </div>
+        <div id="processRowsContainer" class="rows-list"></div>
+      </section>
+
+      <!-- TAB 3: Startup & Boot Analyzer -->
+      <section id="pane-startup" class="tab-pane">
+        <div class="pane-toolbar aura-surface">
+          <div class="toolbar-info">
+            <div class="toolbar-title">מנהל תוכנות הזנקה בעליית Windows (תואם מנהל המשימות)</div>
+            <div class="toolbar-sub" id="startupToolbarSub">כיבוי הזנקה כאן אינו מוחק את התוכנה — רק מונע ממנה לעלות אוטומטית עם הדלקת המחשב ולהאט את ה-Boot.</div>
+          </div>
+          <div class="toolbar-btns">
+            <button class="act-btn primary" id="disableHeavyStartupsBtn">השבת הזנקות כבדות מיותרות בלחיצה</button>
+          </div>
+        </div>
+        <div id="startupRowsContainer" class="rows-list"></div>
+      </section>
+
+      <!-- TAB 4: Power Schemes, Storage Breakdown & Network/Kernel Lab -->
+      <section id="pane-lab" class="tab-pane">
+        <div class="deep-lab-grid">
+          <div class="lab-panel aura-surface">
+            <div class="toolbar-info">
+              <div class="toolbar-title">פרופילי חשמל ותדר מעבד ב-Windows</div>
+              <div class="toolbar-sub">בחר פרופיל חשמל חי דרך powrprof.dll ללא צורך באיתחול:</div>
+            </div>
+            <div id="powerSchemesList" class="scheme-list"></div>
+          </div>
+
+          <div class="lab-panel aura-surface">
+            <div class="toolbar-info">
+              <div class="toolbar-title">פירוט מטמוני SSD, דוחות קריסה ורשת</div>
+              <div class="toolbar-sub">Aura מנקה רק קובצי Temp בני 15+ דקות ו-CrashDumps, ושומרת על מטמון השיידרים (D3DSCache) למניעת גמגומים במשחקים.</div>
+            </div>
+            <div class="storage-grid">
+              <div class="stor-box">
+                <span class="cmp-lbl">Temp ישנים (בטוח לניקוי)</span>
+                <span class="cmp-val" id="storTempMb">0 MB</span>
+              </div>
+              <div class="stor-box">
+                <span class="cmp-lbl">CrashDumps ו-WER</span>
+                <span class="cmp-val" id="storDumpsMb">0 MB</span>
+              </div>
+              <div class="stor-box">
+                <span class="cmp-lbl">D3D Shader Cache (מוגן)</span>
+                <span class="cmp-val" id="storShaderMb">0 MB</span>
+              </div>
+            </div>
+            <div class="toolbar-btns" style="justify-content:space-between;margin-top:4px;">
+              <button class="act-btn primary" id="labCleanStorageBtn">נקה קובצי Temp ו-CrashDumps</button>
+              <button class="act-btn" id="labFlushDnsBtn">רענן מטמון DNS ובדוק Ping</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="optToast" class="opt-toast"></div>
+
+  <script src="shared-ui.js"></script>
+  <script>
+    window.AuraUI.initSpecularTracking();
+
+    // Inject crisp vector SVGs (Zero Emojis)
+    document.getElementById('brandBadgeIco').innerHTML = window.AuraUI.icon('gauge', 19);
+    document.getElementById('rescanBtn').innerHTML = `${window.AuraUI.icon('reset', 14)} <span>סרוק מחדש</span>`;
+    document.getElementById('smartBoostBtn').innerHTML = `${window.AuraUI.icon('zap', 15)} <span>Smart Boost מלא</span>`;
+    document.getElementById('optMinBtn').innerHTML = window.AuraUI.icon('minimize', 15);
+    document.getElementById('optMaxBtn').innerHTML = window.AuraUI.icon('maximize', 14);
+    document.getElementById('optCloseBtn').innerHTML = window.AuraUI.icon('close', 15);
+
+    document.getElementById('kickerCpu').innerHTML = `${window.AuraUI.icon('cpu', 13)} <span>CPU & NT TIMER</span>`;
+    document.getElementById('kickerRam').innerHTML = `${window.AuraUI.icon('activity', 13)} <span>PHYSICAL RAM</span>`;
+    document.getElementById('kickerGpu').innerHTML = `${window.AuraUI.icon('gamepad', 13)} <span>GPU & DISPLAY</span>`;
+    document.getElementById('kickerDisk').innerHTML = `${window.AuraUI.icon('hardDrive', 13)} <span>SSD & NETWORK</span>`;
+
+    document.getElementById('tabIcoFindings').innerHTML = window.AuraUI.icon('shield', 14);
+    document.getElementById('tabIcoProcs').innerHTML = window.AuraUI.icon('leaf', 14);
+    document.getElementById('tabIcoStartup').innerHTML = window.AuraUI.icon('zap', 14);
+    document.getElementById('tabIcoLab').innerHTML = window.AuraUI.icon('sliders', 14);
+
+    document.getElementById('optMinBtn').addEventListener('click', () => window.aura.optimizerWindowControl('minimize'));
+    document.getElementById('optMaxBtn').addEventListener('click', () => window.aura.optimizerWindowControl('maximize'));
+    document.getElementById('optCloseBtn').addEventListener('click', () => window.aura.optimizerWindowControl('close'));
+
+    let lastScan = null;
+    let activeTab = 'findings';
+    let activeFindingFilter = 'all';
+    let busyScan = false;
+    let cpuHistory = Array(34).fill(10);
+    let toastTimer = null;
+
+    function escapeHtml(s) {
+      return String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('optToast');
+      el.innerHTML = `${window.AuraUI.icon('check', 15)} <span>${escapeHtml(msg)}</span>`;
+      el.classList.add('visible');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('visible'), 3600);
+    }
+
+    function drawCpuSparkline() {
+      const canvas = document.getElementById('cpuSparkCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#38bdf8';
+      ctx.beginPath();
+      for (let i = 0; i < cpuHistory.length; i++) {
+        const x = (i / (cpuHistory.length - 1)) * w;
+        const y = h - 3 - (Math.max(0, Math.min(100, cpuHistory[i])) / 100) * (h - 6);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.9;
+      ctx.stroke();
+
+      ctx.lineTo(w, h);
+      ctx.lineTo(0, h);
+      ctx.closePath();
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, accent + '44');
+      grad.addColorStop(1, accent + '00');
+      ctx.fillStyle = grad;
+      ctx.fill();
+    }
+
+    // Tab switching
+    document.querySelectorAll('#optTabs .opt-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        window.AuraUI.sfx.tap();
+        activeTab = btn.dataset.tab;
+        document.querySelectorAll('#optTabs .opt-tab').forEach((b) => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('active', p.id === 'pane-' + activeTab));
+        document.getElementById('findingsFilters').style.display = activeTab === 'findings' ? 'flex' : 'none';
+      });
+    });
+
+    document.querySelectorAll('#findingsFilters .filter-pill').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        window.AuraUI.sfx.tap();
+        activeFindingFilter = pill.dataset.filter;
+        document.querySelectorAll('#findingsFilters .filter-pill').forEach((p) => p.classList.toggle('active', p === pill));
+        renderFindings();
+      });
+    });
+
+    function renderHeroAndSummary() {
+      if (!lastScan || !lastScan.ok) return;
+      const hw = lastScan.hardware || {};
+      const timer = lastScan.kernelTimer || {};
+      const junk = lastScan.storageJunk || {};
+      const net = lastScan.network || {};
+      const bg = lastScan.backgroundProcesses || {};
+
+      document.getElementById('hwHeaderSummary').textContent =
+        `${hw.cpuName || 'CPU'} • ${hw.gpuName || 'GPU'} • ${hw.ramTotalGb || 0}GB RAM • ${hw.osLabel || 'Windows 11'}`;
+
+      const score = lastScan.healthScore ?? 75;
+      document.getElementById('scoreVal').textContent = String(score);
+      const circ = 2 * Math.PI * 34; // ~213.6
+      const offset = circ - (Math.max(0, Math.min(100, score)) / 100) * circ;
+      const ring = document.getElementById('scoreRingCircle');
+      ring.style.strokeDashoffset = offset.toFixed(1);
+      ring.style.stroke = score >= 88 ? '#4ade80' : score >= 68 ? 'var(--accent)' : '#fbbf24';
+
+      const improvableCount = (lastScan.findings || []).filter((f) => f.status === 'improvable').length;
+      document.getElementById('scanTimeLabel').textContent = `LIVE SCAN // ${lastScan.scannedAt || ''}`;
+      document.getElementById('scoreGradeText').textContent =
+        score >= 90 ? 'מכויל לביצועי קצה' : score >= 72 ? 'מצב טוב — ניתן לחדד' : 'נמצאו צווארי בקבוק לשיפור';
+      document.getElementById('scoreSubText').textContent =
+        improvableCount > 0
+          ? `${improvableCount} שיפורי עומק זמינים לביצוע מיידי`
+          : 'כל מערכות הליבה והזיכרון מותאמות למיטב';
+
+      const tBadge = document.getElementById('timerBadge');
+      tBadge.textContent = `Timer ${timer.currentMs ?? 1}ms`;
+      tBadge.className = 'micro-pill ltr-chip' + (timer.isUltraOptimal ? ' eco' : ' silent');
+
+      document.getElementById('cpuModelLine').textContent =
+        `${hw.cpuName || ''} (${hw.cpuThreads || ''} Threads)`;
+
+      document.getElementById('liveRamVal').textContent = `${hw.ramUsedGb} / ${hw.ramTotalGb} GB`;
+      document.getElementById('liveRamBar').style.width = `${hw.ramPercent || 0}%`;
+      document.getElementById('ramBgLine').innerHTML =
+        `<span class="ltr-chip">${bg.silentBackgroundRamMb || 0} MB</span> בתהליכי רקע שקטים`;
+
+      const shortGpu = String(hw.gpuName || 'GPU')
+        .replace('NVIDIA GeForce ', '')
+        .replace('AMD Radeon ', '');
+      document.getElementById('gpuShortVal').textContent =
+        `${shortGpu}${hw.gpuVramGb ? ' • ' + hw.gpuVramGb + 'GB' : ''}`;
+      const hzEl = document.getElementById('hzBadge');
+      hzEl.className = 'micro-pill eco ltr-chip';
+      hzEl.textContent = `${hw.displayRes || ''} @ ${hw.currentHz || 60}Hz`;
+      document.getElementById('autoGamingGuardToggle').checked = lastScan.autoGamingGuard !== false;
+
+      document.getElementById('junkMbVal').innerHTML =
+        `<span class="ltr-chip">${junk.totalReclaimableMb ?? 0} MB</span> <span style="font-size:14px;font-weight:600;">לפינוי</span>`;
+      document.getElementById('diskFreeLine').innerHTML =
+        `פנוי ב-<span class="ltr-chip">${escapeHtml(hw.driveRoot || 'C:')}</span> <span class="ltr-chip">${hw.diskFreeGb || 0} GB</span>`;
+      const pBadge = document.getElementById('pingBadge');
+      pBadge.textContent = net.online && net.pingMs > 0 ? `Ping ${net.pingMs}ms` : 'DNS Ready';
+      pBadge.className = 'micro-pill ltr-chip' + (net.pingMs > 0 && net.pingMs <= 25 ? ' eco' : '');
+
+      document.getElementById('findingsCountBadge').textContent = String((lastScan.findings || []).length);
+      document.getElementById('procsCountBadge').textContent = String((bg.items || []).length);
+      document.getElementById('startupCountBadge').textContent =
+        `${lastScan.startup?.enabledCount || 0}/${lastScan.startup?.totalCount || 0}`;
+    }
+
+    function renderFindings() {
+      const container = document.getElementById('pane-findings');
+      container.innerHTML = '';
+      if (!lastScan || !Array.isArray(lastScan.findings)) return;
+
+      const filtered = lastScan.findings.filter((f) => {
+        if (activeFindingFilter === 'improvable') return f.status === 'improvable';
+        if (activeFindingFilter === 'optimal') return f.status === 'optimal';
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'pane-toolbar aura-surface';
+        empty.innerHTML = `<div class="toolbar-title">אין פריטים בקטגוריה זו — המחשב שלך מותאם למיטב!</div>`;
+        container.appendChild(empty);
+        return;
+      }
+
+      filtered.forEach((f) => {
+        const card = document.createElement('div');
+        card.className = `finding-card aura-surface ${f.status}`;
+        const stText =
+          f.status === 'optimal' ? 'מותאם למיטב' : f.status === 'advisory' ? 'אבחון חומרה' : 'ניתן לשיפור';
+
+        const hasHebCur = /[\u0590-\u05FF]/.test(f.currentValue || '');
+        const hasHebOpt = /[\u0590-\u05FF]/.test(f.optimalValue || '');
+
+        card.innerHTML = `
+          <div class="finding-main">
+            <div class="finding-badges">
+              <span class="st-badge ${f.status}">
+                ${window.AuraUI.icon(f.status === 'optimal' ? 'check' : 'zap', 11)}
+                <span>${stText}</span>
+              </span>
+              <span class="cat-tag">${escapeHtml(f.category)}</span>
+              <span class="impact-tag">${escapeHtml(f.impact)}</span>
+              ${f.requiresAdmin ? '<span class="admin-tag">UAC ADMIN</span>' : ''}
+            </div>
+            <h3 class="finding-title">${escapeHtml(f.title)}</h3>
+            <p class="finding-desc">${escapeHtml(f.detail)}</p>
+            <div class="compare-grid">
+              <div class="cmp-box">
+                <span class="cmp-lbl">מצב נוכחי במחשב שלך</span>
+                <span class="cmp-val" dir="${hasHebCur ? 'rtl' : 'ltr'}">${escapeHtml(f.currentValue)}</span>
+              </div>
+              <div class="cmp-box target">
+                <span class="cmp-lbl">מצב יעד מיטבי</span>
+                <span class="cmp-val" dir="${hasHebOpt ? 'rtl' : 'ltr'}">${escapeHtml(f.optimalValue)}</span>
+              </div>
+            </div>
+          </div>
+          <div class="finding-cta-col">
+            <button class="act-btn ${f.status === 'improvable' ? 'primary' : ''}" ${!f.action ? 'disabled' : ''}>
+              ${escapeHtml(f.actionLabel || 'מותאם')}
+            </button>
+          </div>
+        `;
+
+        const btn = card.querySelector('.act-btn');
+        if (f.action) {
+          btn.addEventListener('click', async () => {
+            if (f.action === 'disable_heavy_startups' && (lastScan.startup?.enabledHighImpactCount || 0) === 0) {
+              document.querySelector('[data-tab="startup"]').click();
+              return;
+            }
+            window.AuraUI.sfx.tap();
+            btn.disabled = true;
+            const prevTxt = btn.textContent;
+            btn.textContent = 'מבצע...';
+            const res = await window.aura.runOptimizeAction({ action: f.action });
+            if (res && res.cancelled) {
+              showToast('אישור מנהל המערכת בוטל — לא בוצע שינוי');
+              btn.disabled = false;
+              btn.textContent = prevTxt;
+              return;
+            }
+            await triggerPerformanceScan(true);
+            showActionFeedback(f.action, res);
+          });
+        }
+
+        container.appendChild(card);
+      });
+    }
+
+    function renderProcesses() {
+      const wrap = document.getElementById('processRowsContainer');
+      wrap.innerHTML = '';
+      const bg = lastScan?.backgroundProcesses;
+      if (!bg || !Array.isArray(bg.items)) return;
+
+      const maxRam = Math.max(250, ...bg.items.map((i) => i.ramMb || 0));
+
+      bg.items.forEach((item) => {
+        const row = document.createElement('div');
+        row.className = 'app-row aura-surface';
+        const pct = Math.max(5, Math.min(100, Math.round(((item.ramMb || 0) / maxRam) * 100)));
+        const visLabel = item.isForeground
+          ? '<span class="micro-pill eco">בחזית</span>'
+          : item.hasWindow
+          ? '<span class="micro-pill">חלון פתוח</span>'
+          : '<span class="micro-pill silent">שקט ברקע</span>';
+
+        const ecoBadge = item.isEcoMode ? '<span class="micro-pill eco">EcoQoS יעיל</span>' : '';
+        const icoHtml = item.iconDataUrl
+          ? `<img src="${item.iconDataUrl}" alt="" />`
+          : window.AuraUI.icon('cpu', 17);
+
+        row.innerHTML = `
+          <div class="app-row-left">
+            <div class="app-ico-box">${icoHtml}</div>
+            <div class="app-meta">
+              <div class="app-name-line">
+                <span>${escapeHtml(item.displayName)}</span>
+                <span class="micro-pill">${item.count} תהליכים</span>
+                ${visLabel}
+                ${ecoBadge}
+              </div>
+              <div class="app-sub-cmd">${escapeHtml(item.exePath || item.processName)}</div>
+            </div>
+          </div>
+          <div class="app-row-right">
+            <div class="ram-meter-col">
+              <span class="ram-mb-txt">${item.ramMb} MB</span>
+              <div class="progress-slim"><div style="width:${pct}%"></div></div>
+            </div>
+            <button class="row-mini-btn eco-toggle-btn" title="הפעל/בטל מצב יעילות EcoQoS ושחרר דפי RAM">
+              ${window.AuraUI.icon('leaf', 12)}
+              <span>${item.isEcoMode ? 'שחזר רגיל' : 'Eco + דחוס'}</span>
+            </button>
+            <button class="row-mini-btn danger close-proc-btn" ${!item.canClose ? 'disabled title="תהליך מוגן למניעת קריסת סביבת העבודה"' : 'title="סגור תהליך רקע זה"'}>
+              ${window.AuraUI.icon('close', 12)}
+              <span>סגור</span>
+            </button>
+          </div>
+        `;
+
+        row.querySelector('.eco-toggle-btn').addEventListener('click', async () => {
+          window.AuraUI.sfx.tap();
+          await window.aura.runOptimizeAction({
+            action: 'throttle_background',
+            processName: item.processName,
+            enable: !item.isEcoMode
+          });
+          await triggerPerformanceScan(true);
+          showToast(
+            !item.isEcoMode
+              ? `${item.displayName} הועבר למצב יעילות EcoQoS וזיכרונו נדחס`
+              : `${item.displayName} הוחזר לעדיפות מעבד רגילה`
+          );
+        });
+
+        const closeBtn = row.querySelector('.close-proc-btn');
+        if (item.canClose) {
+          closeBtn.addEventListener('click', async () => {
+            window.AuraUI.sfx.tap();
+            closeBtn.disabled = true;
+            const res = await window.aura.runOptimizeAction({
+              action: 'close_background_app',
+              processName: item.processName
+            });
+            await triggerPerformanceScan(true);
+            if (res && res.ok) {
+              showToast(`נסגרו תהליכי הרקע של ${item.displayName}`);
+            }
+          });
+        }
+
+        wrap.appendChild(row);
+      });
+    }
+
+    function renderStartups() {
+      const wrap = document.getElementById('startupRowsContainer');
+      wrap.innerHTML = '';
+      const st = lastScan?.startup;
+      if (!st || !Array.isArray(st.items)) return;
+
+      st.items.forEach((item) => {
+        const row = document.createElement('div');
+        row.className = 'app-row aura-surface';
+        const impClass = item.impact === 'high' ? 'high' : item.impact === 'medium' ? 'silent' : 'eco';
+        const impText = item.impact === 'high' ? 'עומס גבוה ב-Boot' : item.impact === 'medium' ? 'עומס בינוני' : 'עומס נמוך';
+        const icoHtml = item.iconDataUrl
+          ? `<img src="${item.iconDataUrl}" alt="" />`
+          : window.AuraUI.icon('zap', 16);
+
+        row.innerHTML = `
+          <div class="app-row-left">
+            <div class="app-ico-box">${icoHtml}</div>
+            <div class="app-meta">
+              <div class="app-name-line">
+                <span>${escapeHtml(item.displayName)}</span>
+                <span class="micro-pill ${impClass}">${impText}</span>
+                <span class="micro-pill">${escapeHtml(item.category)}</span>
+                ${!item.canToggle ? '<span class="micro-pill">מערכת (HKLM)</span>' : ''}
+              </div>
+              <div class="app-sub-cmd" title="${escapeHtml(item.command)}">${escapeHtml(item.command)}</div>
+            </div>
+          </div>
+          <div class="app-row-right">
+            <span style="font-size:11.3px;color:var(--text-muted);">
+              ${item.enabled ? 'פעיל בעלייה' : 'מושבת בעלייה'}
+            </span>
+            <label class="aura-switch" title="${item.canToggle ? 'הפעל / השבת עלייה אוטומטית עם Windows' : 'הגדרת מערכת גלובלית (HKLM)'}">
+              <input type="checkbox" class="startup-chk" ${item.enabled ? 'checked' : ''} ${!item.canToggle ? 'disabled' : ''} />
+              <span class="aura-switch-track"></span>
+            </label>
+          </div>
+        `;
+
+        if (item.canToggle) {
+          const chk = row.querySelector('.startup-chk');
+          chk.addEventListener('change', async () => {
+            window.AuraUI.sfx.tap();
+            const nextVal = chk.checked;
+            await window.aura.runOptimizeAction({
+              action: 'toggle_startup_item',
+              scope: item.scope,
+              name: item.name,
+              enabled: nextVal
+            });
+            await triggerPerformanceScan(true);
+            showToast(
+              nextVal
+                ? `${item.displayName} יופעל אוטומטית בעליית Windows`
+                : `ההזנקה האוטומטית של ${item.displayName} הושבתה לשיפור מהירות ה-Boot`
+            );
+          });
+        }
+
+        wrap.appendChild(row);
+      });
+    }
+
+    function renderLab() {
+      if (!lastScan) return;
+      const powerList = document.getElementById('powerSchemesList');
+      powerList.innerHTML = '';
+      (lastScan.power?.schemes || []).forEach((sc) => {
+        const b = document.createElement('button');
+        b.className = 'scheme-btn' + (sc.isActive ? ' active' : '');
+        const tierBadge =
+          sc.tier === 'ultimate'
+            ? '<span class="micro-pill eco">ביצועי קצה מומלץ</span>'
+            : sc.tier === 'high'
+            ? '<span class="micro-pill">ביצועים גבוהים</span>'
+            : '<span class="micro-pill">חיסכון / מאוזן</span>';
+        b.innerHTML = `
+          <div style="display:flex;align-items:center;gap:8px;">
+            ${window.AuraUI.icon('zap', 14)}
+            <span style="font-weight:700;font-size:12.8px;">${escapeHtml(sc.name)}</span>
+            ${tierBadge}
+          </div>
+          <span style="font-size:11px;color:${sc.isActive ? 'var(--accent)' : 'var(--text-muted)'};font-weight:700;">
+            ${sc.isActive ? 'פעיל כעת' : 'הפעל'}
+          </span>
+        `;
+        b.addEventListener('click', async () => {
+          if (sc.isActive) return;
+          window.AuraUI.sfx.tap();
+          await window.aura.runOptimizeAction({ action: 'set_power_scheme', guid: sc.guid });
+          await triggerPerformanceScan(true);
+          showToast(`פרופיל החשמל הועבר אל ${sc.name}`);
+        });
+        powerList.appendChild(b);
+      });
+
+      const junk = lastScan.storageJunk || {};
+      document.getElementById('storTempMb').textContent = `${junk.tempMb ?? 0} MB`;
+      document.getElementById('storDumpsMb').textContent = `${junk.crashDumpsMb ?? 0} MB`;
+      document.getElementById('storShaderMb').textContent = `${junk.shaderCacheMb ?? 0} MB`;
+    }
+
+    function showActionFeedback(action, res) {
+      if (!res) return;
+      if (action === 'purge_ram' || action === 'purge_and_eco') {
+        showToast(`שוחררו ונדחסו ${res.freedMb ?? 0} MB של זיכרון RAM (${res.trimmedProcesses ?? 0} תהליכים)`);
+      } else if (action === 'clean_junk') {
+        showToast(`פונו ${res.freedMb ?? 0} MB מכונן ה-SSD (${res.deletedFiles ?? 0} קבצים ישנים)`);
+      } else if (action === 'set_ultra_timer') {
+        showToast(`טיימר הליבה ננעל ל-${res.currentMs ?? 0.5}ms לתגובתיות קצה`);
+      } else if (action === 'set_power_ultimate') {
+        showToast(`הופעל פרופיל ${res.activeName || 'Ultimate Performance'}`);
+      } else if (action === 'disable_heavy_startups') {
+        showToast(`הושבתו ${res.disabledCount ?? 0} תוכנות הזנקה כבדות בעליית המחשב`);
+      } else if (action === 'flush_dns') {
+        showToast(`מטמון ה-DNS נוקה בהצלחה • Ping חי: ${res.pingMs ?? 0}ms`);
+      } else {
+        showToast('השיפור הוחל ואומת בהצלחה במערכת');
+      }
+    }
+
+    async function triggerPerformanceScan(skipPing = false) {
+      if (busyScan) return;
+      busyScan = true;
+      const rescanBtn = document.getElementById('rescanBtn');
+      rescanBtn.classList.add('busy');
+      try {
+        const res = await window.aura.scanPerformance({ skipPing });
+        if (res && res.ok) {
+          if (skipPing && lastScan && lastScan.network) {
+            res.network = lastScan.network;
+          }
+          lastScan = res;
+          renderHeroAndSummary();
+          renderFindings();
+          renderProcesses();
+          renderStartups();
+          renderLab();
+        }
+      } finally {
+        busyScan = false;
+        rescanBtn.classList.remove('busy');
+      }
+    }
+
+    // Wire Global & Quick Buttons
+    document.getElementById('rescanBtn').addEventListener('click', () => {
+      window.AuraUI.sfx.tap();
+      triggerPerformanceScan(false);
+    });
+
+    document.getElementById('smartBoostBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('smartBoostBtn');
+      window.AuraUI.sfx.world();
+      btn.disabled = true;
+      const origHtml = btn.innerHTML;
+      btn.innerHTML = `${window.AuraUI.icon('zap', 15)} <span>מבצע אופטימיזציית עומק...</span>`;
+      try {
+        const res = await window.aura.runOptimizeAction({ action: 'smart_boost_all' });
+        await triggerPerformanceScan(false);
+        if (res && res.ok) {
+          showToast(
+            `Smart Boost הושלם: טיימר ${res.timerMs}ms • פונה ${res.freedRamMb}MB RAM ו-${res.freedDiskMb}MB דיסק • ${res.throttledBgApps} תהליכי רקע רוסנו`
+          );
+        }
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
+    });
+
+    document.getElementById('quickPurgeRamBtn').addEventListener('click', async () => {
+      window.AuraUI.sfx.tap();
+      const res = await window.aura.runOptimizeAction({ action: 'purge_ram' });
+      await triggerPerformanceScan(true);
+      showActionFeedback('purge_ram', res);
+    });
+
+    document.getElementById('quickCleanJunkBtn').addEventListener('click', async () => {
+      window.AuraUI.sfx.tap();
+      const res = await window.aura.runOptimizeAction({ action: 'clean_junk' });
+      await triggerPerformanceScan(true);
+      showActionFeedback('clean_junk', res);
+    });
+
+    document.getElementById('autoGamingGuardToggle').addEventListener('change', async (e) => {
+      window.AuraUI.sfx.tap();
+      const enable = e.target.checked;
+      await window.aura.runOptimizeAction({ action: 'toggle_auto_gaming_guard', enable });
+      showToast(
+        enable
+          ? 'הגנת 0% GPU במשחקי מסך-מלא הופעלה'
+          : 'הגנת השהיית שיידרים במשחקים כובתה'
+      );
+    });
+
+    document.getElementById('ecoAllBgBtn').addEventListener('click', async () => {
+      window.AuraUI.sfx.tap();
+      const res = await window.aura.runOptimizeAction({ action: 'purge_and_eco' });
+      await triggerPerformanceScan(true);
+      showActionFeedback('purge_and_eco', res);
+    });
+
+    document.getElementById('restoreNormalPrioBtn').addEventListener('click', async () => {
+      window.AuraUI.sfx.tap();
+      await window.aura.runOptimizeAction({ action: 'throttle_background', enable: false });
+      await triggerPerformanceScan(true);
+      showToast('כל תהליכי הרקע הוחזרו לעדיפות מעבד רגילה');
+    });
+
+    document.getElementById('disableHeavyStartupsBtn').addEventListener('click', async () => {
+      window.AuraUI.sfx.tap();
+      const res = await window.aura.runOptimizeAction({ action: 'disable_heavy_startups' });
+      await triggerPerformanceScan(true);
+      showActionFeedback('disable_heavy_startups', res);
+    });
+
+    document.getElementById('labCleanStorageBtn').addEventListener('click', async () => {
+      window.AuraUI.sfx.tap();
+      const res = await window.aura.runOptimizeAction({ action: 'clean_junk' });
+      await triggerPerformanceScan(true);
+      showActionFeedback('clean_junk', res);
+    });
+
+    document.getElementById('labFlushDnsBtn').addEventListener('click', async () => {
+      window.AuraUI.sfx.tap();
+      const res = await window.aura.runOptimizeAction({ action: 'flush_dns' });
+      await triggerPerformanceScan(true);
+      showActionFeedback('flush_dns', res);
+    });
+
+    // Live Theme & Telemetry Sync
+    window.aura.getState().then((st) => {
+      if (st) {
+        window.AuraUI.applyThemeVars(st.effectiveTheme, st.config);
+        if (st.telemetry) {
+          document.getElementById('liveCpuVal').textContent = `${Math.round(st.telemetry.cpu || 0)}%`;
+          cpuHistory.push(st.telemetry.cpu || 0);
+          cpuHistory.shift();
+          drawCpuSparkline();
+        }
+      }
+      triggerPerformanceScan(false);
+    });
+
+    window.aura.onStateUpdate((st) => {
+      if (st) window.AuraUI.applyThemeVars(st.effectiveTheme, st.config);
+    });
+
+    window.aura.onTelemetry((tel) => {
+      if (!tel) return;
+      const c = Math.round(tel.cpu || 0);
+      document.getElementById('liveCpuVal').textContent = `${c}%`;
+      cpuHistory.push(c);
+      cpuHistory.shift();
+      drawCpuSparkline();
+
+      if (typeof tel.ramUsedGb === 'number' && typeof tel.ramTotalGb === 'number') {
+        document.getElementById('liveRamVal').textContent = `${tel.ramUsedGb} / ${tel.ramTotalGb} GB`;
+        document.getElementById('liveRamBar').style.width = `${tel.ramPercent || 0}%`;
+      }
+    });
+  </script>
+</body>
+</html>
