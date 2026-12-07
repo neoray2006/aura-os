@@ -281,13 +281,17 @@ function computeSmartLayoutPatch(presetId, config, bounds) {
 
   desktopPatch.portals = portalsNext;
 
-  return {
+  const outPatch = {
     layoutVersion: 5,
     activeLayoutPreset: id,
     activeScene: id === 'studio_symmetric' ? 'creator_full' : 'custom',
     widgets: widgetsPatch,
     desktop: desktopPatch
   };
+  if (id !== 'cyber_cockpit' && config?.wallpaper?.liveEnabled === false) {
+    outPatch.wallpaper = { ...(config.wallpaper || {}), liveEnabled: true };
+  }
+  return outPatch;
 }
 
 function resolveSpatialCollisions(cfg, bounds) {

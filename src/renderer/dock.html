@@ -413,6 +413,16 @@
       if (pin.builtinId === 'explorer') {
         return openWins.filter((w) => (w.processName || '').toLowerCase() === 'explorer');
       }
+      if (pin.builtinId === 'ms-settings') {
+        return openWins.filter((w) => {
+          const proc = (w.processName || '').toLowerCase();
+          const ttl = (w.title || '').toLowerCase();
+          return (
+            proc === 'systemsettings' ||
+            (proc === 'applicationframehost' && (ttl.includes('settings') || ttl.includes('הגדרות')))
+          );
+        });
+      }
       if (pin.builtinId) return [];
 
       const pinName = String(pin.name || '').toLowerCase().trim();
@@ -551,9 +561,20 @@
           return;
         }
         if (item.builtinId === 'ms-settings') {
-          pinnedRow.appendChild(
-            createSvgSlot('הגדרות Windows', 'worlds', false, () => window.aura.launchItem('ms-settings:'))
-          );
+          const setSlot = createSvgSlot('הגדרות Windows', 'settings', false, () => {
+            if (setSlot.__matchedHwnd) window.aura.focusWindow(setSlot.__matchedHwnd);
+            else window.aura.launchItem('ms-settings:');
+          });
+          setSlot.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            showCtxMenu(setSlot, [
+              { label: 'פתח הגדרות Windows', icon: 'settings', run: () => window.aura.launchItem('ms-settings:') },
+              { label: 'הסר הצמדה מהדוק', icon: 'trash', danger: true, run: () => unpinFromDock(item.id) },
+              ...buildStandardDockMenuExtra()
+            ]);
+          });
+          pinnedRow.appendChild(setSlot);
+          pinSlotEntries.push({ el: setSlot, pin: item });
           return;
         }
 
@@ -620,9 +641,31 @@
         div.className = 'shelf-divider';
         utilWrap.appendChild(div);
 
-        const cleanBtn = createSvgSlot('הצג / הסתר אייקוני דסקטופ (Alt+D)', 'eye', false, () =>
-          window.aura.systemAction('toggle_desktop_icons')
+        const isClean = !!appState.cleanViewActive;
+        const cleanBtn = createSvgSlot(
+          isClean ? 'החזר ווידג׳טים למסך (מצב מסך נקי פעיל)' : 'מצב מסך נקי — הסתר ווידג׳טים (קליק ימני לאפשרויות)',
+          isClean ? 'eyeOff' : 'eye',
+          isClean,
+          () => window.aura.toggleCleanView()
         );
+        cleanBtn.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          showCtxMenu(cleanBtn, [
+            {
+              label: isClean ? 'הצג מחדש ווידג׳טים ו-Stacks' : 'מצב מסך נקי (הסתר ווידג׳טים ו-Stacks)',
+              icon: isClean ? 'eye' : 'eyeOff',
+              run: () => window.aura.toggleCleanView()
+            },
+            {
+              label: appState.config.desktop?.nativeIconsVisible
+                ? 'הסתר אייקוני Windows מקוריים (Alt+D)'
+                : 'הצג אייקוני Windows מקוריים (Alt+D)',
+              icon: 'stacks',
+              run: () => window.aura.systemAction('toggle_desktop_icons')
+            },
+            ...buildStandardDockMenuExtra()
+          ]);
+        });
         utilWrap.appendChild(cleanBtn);
 
         const trashBtn = createSvgSlot('סל המיחזור (קליק ימני לריקון)', 'trash', false, () =>

@@ -15,16 +15,20 @@
 
     #wallpaperCanvas {
       position: fixed;
-      inset: 0;
+      top: 48px;
+      left: 0;
       width: 100%;
-      height: 100%;
+      height: calc(100% - 48px);
       pointer-events: none;
       z-index: 0;
     }
 
     #screenFilterOverlay {
       position: fixed;
-      inset: 0;
+      top: 48px;
+      left: 0;
+      right: 0;
+      bottom: 0;
       pointer-events: none;
       z-index: 90;
       opacity: 0;
@@ -33,7 +37,10 @@
 
     #desktopStage {
       position: fixed;
-      inset: 0;
+      top: 48px;
+      left: 0;
+      right: 0;
+      bottom: 0;
       z-index: 2;
       pointer-events: none;
     }
@@ -1268,6 +1275,11 @@
     document.getElementById('qtScene').innerHTML = `${window.AuraUI.icon('zap', 15)}<span id="qtSceneLbl">סטודיו</span>`;
     document.getElementById('qtLock').innerHTML = `${window.AuraUI.icon('lock', 15)}<span>נעילה</span>`;
 
+    const STAGE_TOP_OFFSET = 48;
+    function stageHeight() {
+      return Math.max(400, window.innerHeight - STAGE_TOP_OFFSET);
+    }
+
     const deskCtxMenu = document.getElementById('desktopCtxMenu');
     function hideDeskCtxMenu() {
       deskCtxMenu.classList.remove('open');
@@ -1291,7 +1303,7 @@
       const mw = deskCtxMenu.offsetWidth || 190;
       const mh = deskCtxMenu.offsetHeight || 86;
       deskCtxMenu.style.left = Math.max(10, Math.min(window.innerWidth - mw - 10, x)) + 'px';
-      deskCtxMenu.style.top = Math.max(10, Math.min(window.innerHeight - mh - 90, y)) + 'px';
+      deskCtxMenu.style.top = Math.max(STAGE_TOP_OFFSET + 10, Math.min(window.innerHeight - mh - 90, y)) + 'px';
     }
     window.addEventListener('click', (e) => {
       if (!e.target.closest('#desktopCtxMenu')) hideDeskCtxMenu();
@@ -1301,7 +1313,7 @@
     const wpCanvas = document.getElementById('wallpaperCanvas');
     function syncWpSize() {
       wpCanvas.width = window.innerWidth;
-      wpCanvas.height = window.innerHeight;
+      wpCanvas.height = stageHeight();
     }
     window.addEventListener('resize', () => {
       syncWpSize();
@@ -1356,14 +1368,15 @@
 
     window.addEventListener('pointermove', (e) => {
       if (!dragCtx) return;
+      const sh = stageHeight();
       const maxW = window.innerWidth - dragCtx.obj.offsetWidth - 10;
-      const maxH = window.innerHeight - dragCtx.obj.offsetHeight - 10;
+      const maxH = sh - dragCtx.obj.offsetHeight - 10;
       const nx = Math.max(10, Math.min(maxW, e.clientX - dragCtx.ox));
-      const ny = Math.max(10, Math.min(maxH, e.clientY - dragCtx.oy));
+      const ny = Math.max(10, Math.min(maxH, e.clientY - dragCtx.oy - STAGE_TOP_OFFSET));
       dragCtx.obj.style.left = nx + 'px';
       dragCtx.obj.style.top = ny + 'px';
       dragCtx.rx = nx / window.innerWidth;
-      dragCtx.ry = ny / window.innerHeight;
+      dragCtx.ry = ny / sh;
     });
 
     window.addEventListener('pointerup', () => {
@@ -1371,6 +1384,8 @@
       const d = dragCtx;
       dragCtx = null;
       d.obj.classList.remove('dragging');
+      d.obj.dataset.anchorLeft = String(Math.round(parseFloat(d.obj.style.left) || 0));
+      d.obj.dataset.anchorTop = String(Math.round(parseFloat(d.obj.style.top) || 0));
       if (typeof d.rx === 'number' && appState) {
         if (d.kind === 'widget') {
           window.aura.updateConfig({
@@ -1948,7 +1963,7 @@
         card.dataset.dragKind = 'portal';
         card.dataset.dragKey = portal.id;
         const ax = Math.round((portal.x ?? 0.035) * window.innerWidth);
-        const ay = Math.round((portal.y ?? 0.11) * window.innerHeight);
+        const ay = Math.round((portal.y ?? 0.11) * stageHeight());
         card.dataset.anchorLeft = String(ax);
         card.dataset.anchorTop = String(ay);
         card.style.left = ax + 'px';
@@ -2070,7 +2085,7 @@
         el.style.display = show ? 'block' : 'none';
         if (show && (!dragCtx || dragCtx.obj !== el)) {
           const ax = Math.round((c.x ?? 0.66) * window.innerWidth);
-          const ay = Math.round((c.y ?? 0.1) * window.innerHeight);
+          const ay = Math.round((c.y ?? 0.1) * stageHeight());
           el.dataset.anchorLeft = String(ax);
           el.dataset.anchorTop = String(ay);
           el.style.left = ax + 'px';
@@ -2087,7 +2102,7 @@
     function reflowVisibleColumns() {
       if (dragCtx) return;
       const dockPad = appState?.config?.dock?.enabled === false ? 20 : appState?.config?.taskbar?.mode === 'dock_only' ? 92 : 132;
-      const maxBottom = Math.max(240, window.innerHeight - dockPad);
+      const maxBottom = Math.max(240, stageHeight() - dockPad);
       const minGap = 14;
 
       const objs = Array.from(document.querySelectorAll('#desktopStage .spatial-object')).filter(
@@ -2278,7 +2293,7 @@
 
     document.getElementById('qtSnip').addEventListener('click', () => {
       window.AuraUI.sfx.tap();
-      window.aura.launchItem('ms-screenclip:');
+      window.aura.systemAction('screen_snip');
     });
 
     document.getElementById('qtDimmer').addEventListener('click', () => {

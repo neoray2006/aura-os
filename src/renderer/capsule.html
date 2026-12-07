@@ -424,7 +424,7 @@
     };
     document.getElementById('qaClean').onclick = () => {
       window.AuraUI.sfx.tap();
-      window.aura.systemAction('toggle_desktop_icons');
+      window.aura.toggleCleanView();
     };
 
     document.querySelectorAll('#capScenesStrip .scene-mini-pill').forEach((btn) => {
@@ -488,7 +488,7 @@
       const mm = String(now.getMinutes()).padStart(2, '0');
       document.getElementById('capsuleTime').textContent = `${hh}:${mm}`;
     }
-    setInterval(updateClock, 4000);
+    setInterval(updateClock, 1000);
     updateClock();
 
     function applyTelemetry(tel) {

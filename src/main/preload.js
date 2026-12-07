@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('aura', {
   updateConfig: (patch) => ipcRenderer.invoke('aura:update-config', patch),
   applyTheme: (themeId) => ipcRenderer.invoke('aura:apply-theme', themeId),
   resetAllToWindowsDefault: () => ipcRenderer.invoke('aura:reset-defaults'),
+  toggleCleanView: () => ipcRenderer.invoke('aura:toggle-clean-view'),
 
   launchItem: (targetPath) => ipcRenderer.invoke('aura:launch-item', targetPath),
   focusWindow: (hwnd) => ipcRenderer.invoke('aura:focus-window', hwnd),

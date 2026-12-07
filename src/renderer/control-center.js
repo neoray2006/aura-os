@@ -78,9 +78,13 @@
   document.getElementById('topCmdBtn').onclick = () => window.aura.toggleLauncher();
   document.getElementById('launchPaletteBtn').onclick = () => window.aura.toggleLauncher();
   document.getElementById('topResetBtn').onclick = async () => {
-    window.AuraUI.sfx.tap();
-    await window.aura.resetAllToWindowsDefault();
-    notify('שורת המשימות ואייקוני Windows הוחזרו לברירת המחדל');
+    window.AuraUI.sfx.world();
+    const res = await window.aura.resetAllToWindowsDefault();
+    if (res && res.mode === 'aura_restored') {
+      notify('חוויית Aura OS המלאה הופעלה מחדש על שולחן העבודה');
+    } else {
+      notify('המחשב הוחזר ל-Windows רגיל — לחץ שוב על הכפתור להפעלת Aura OS');
+    }
   };
 
   // Live Interactive Stage Preview Animator
@@ -652,7 +656,9 @@
 
     if (res && res.ok) {
       window.AuraUI.sfx.world();
-      studioAiReplyText.textContent = res.text || 'שולחן העבודה עודכן בהצלחה.';
+      studioAiReplyText.innerHTML = window.AuraUI.formatMarkdown(
+        res.text || 'שולחן העבודה עודכן בהצלחה.'
+      );
       studioAiExecBadges.innerHTML = '';
       (res.executedActions || []).forEach((lbl) => {
         const b = document.createElement('span');
@@ -690,12 +696,13 @@
   document.querySelectorAll('#shaderTabs .pill-tab').forEach((b) => {
     b.onclick = () => {
       window.AuraUI.sfx.tap();
-      window.aura.updateConfig({ wallpaper: { preset: b.dataset.wp } });
+      window.aura.updateConfig({ wallpaper: { liveEnabled: true, preset: b.dataset.wp } });
+      notify('סצנת השיידר החי הופעלה על שולחן העבודה');
     };
   });
 
   document.getElementById('shaderSpeed').oninput = (e) =>
-    window.aura.updateConfig({ wallpaper: { speed: Number(e.target.value) / 100 } });
+    window.aura.updateConfig({ wallpaper: { liveEnabled: true, speed: Number(e.target.value) / 100 } });
 
   document.getElementById('exportWpBtn').onclick = async () => {
     if (!state) return;
@@ -727,6 +734,18 @@
 
     const undoEl = document.getElementById('studioAiUndoBtn');
     if (undoEl) undoEl.style.display = st.canUndoAi ? 'inline-flex' : 'none';
+
+    const resetBtn = document.getElementById('topResetBtn');
+    if (resetBtn) {
+      if (st.windowsVanillaMode) {
+        resetBtn.className = 'ai-top-cta';
+        resetBtn.innerHTML = `${window.AuraUI.icon('orb', 14)} <span>החזר את Aura OS למסך</span>`;
+      } else {
+        resetBtn.className = 'btn-subtle';
+        resetBtn.style.padding = '7px 14px';
+        resetBtn.innerHTML = `${window.AuraUI.icon('reset', 14)} <span>איפוס ל-Windows רגיל</span>`;
+      }
+    }
 
     const cfg = st.config;
     const eff = st.effectiveTheme;

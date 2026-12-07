@@ -57,6 +57,8 @@ let cachedGeminiModel = null;
 let cachedGroqModel = null;
 let cachedOpenRouterFreeModel = null;
 let previousConfigSnapshot = null;
+let savedBeforeCleanView = null;
+let savedAuraFullSnapshot = null;
 let aiWindowMode = 'expanded';
 let needsLayoutMigration = false;
 let clipboardTimer = null;
@@ -252,6 +254,19 @@ function getEffectiveTheme() {
   return base;
 }
 
+function isCleanViewActive() {
+  return !config.widgets?.enabled && !config.desktop?.portalsEnabled;
+}
+
+function isWindowsVanillaMode() {
+  return (
+    !config.dock?.enabled &&
+    config.capsule?.enabled === false &&
+    !config.widgets?.enabled &&
+    !config.desktop?.portalsEnabled
+  );
+}
+
 function getFullState() {
   return {
     config,
@@ -262,6 +277,8 @@ function getFullState() {
     aiSettings: buildAiSettingsPayload(),
     clipboardHistory,
     canUndoAi: !!previousConfigSnapshot,
+    cleanViewActive: isCleanViewActive(),
+    windowsVanillaMode: isWindowsVanillaMode(),
     aiWindowMode,
     apps: scannedApps,
     desktopItems,
@@ -587,6 +604,7 @@ function createCapsuleWindow() {
     thickFrame: false,
     transparent: true,
     backgroundColor: '#00000000',
+    enableLargerThanScreen: true,
     resizable: false,
     movable: false,
     minimizable: false,
@@ -651,6 +669,7 @@ function createDockWindow() {
     thickFrame: false,
     transparent: true,
     backgroundColor: '#00000000',
+    enableLargerThanScreen: true,
     resizable: false,
     movable: false,
     minimizable: false,
@@ -680,9 +699,22 @@ function createDockWindow() {
   dockWindow.loadFile(path.join(__dirname, '../renderer/dock.html'));
 }
 
+function getDesktopBounds() {
+  const bounds = screen.getPrimaryDisplay().bounds;
+  return {
+    x: bounds.x,
+    y: bounds.y - OVERLAY_TOP_GUTTER,
+    width: bounds.width,
+    height: bounds.height + OVERLAY_TOP_GUTTER
+  };
+}
+
 function createDesktopWindow() {
   const needLayer =
-    config.widgets.enabled || config.desktop.portalsEnabled || config.wallpaper.liveEnabled;
+    config.widgets.enabled ||
+    config.desktop.portalsEnabled ||
+    config.wallpaper.liveEnabled ||
+    (config.screenFilter?.dimmer || 0) > 0;
 
   if (!needLayer) {
     if (desktopWindow && !desktopWindow.isDestroyed()) {
@@ -692,23 +724,22 @@ function createDesktopWindow() {
     return;
   }
 
-  const bounds = screen.getPrimaryDisplay().bounds;
+  const deskBounds = getDesktopBounds();
   if (desktopWindow && !desktopWindow.isDestroyed()) {
-    desktopWindow.setBounds(bounds);
+    desktopWindow.setBounds(deskBounds);
+    applyClippedOverlayShape(desktopWindow);
     desktopWindow.setIgnoreMouseEvents(true, { forward: true });
     return;
   }
 
   desktopWindow = new BrowserWindow({
-    x: bounds.x,
-    y: bounds.y,
-    width: bounds.width,
-    height: bounds.height,
+    ...deskBounds,
     title: '',
     frame: false,
     thickFrame: false,
     transparent: true,
     backgroundColor: '#00000000',
+    enableLargerThanScreen: true,
     resizable: false,
     movable: false,
     minimizable: false,
@@ -723,11 +754,14 @@ function createDesktopWindow() {
     }
   });
 
-  guardFramelessOverlay(desktopWindow, false);
+  desktopWindow.setBounds(deskBounds);
+  guardFramelessOverlay(desktopWindow, false, OVERLAY_TOP_GUTTER);
   desktopWindow.loadFile(path.join(__dirname, '../renderer/desktop-layer.html'));
 
   desktopWindow.webContents.on('did-finish-load', async () => {
     if (!desktopWindow || desktopWindow.isDestroyed()) return;
+    desktopWindow.setBounds(getDesktopBounds());
+    applyClippedOverlayShape(desktopWindow);
     const hwnd = getWindowHwndString(desktopWindow);
     if (nativeBridge && hwnd !== '0') {
       try {
@@ -735,6 +769,7 @@ function createDesktopWindow() {
       } catch (_) {}
     }
     await applyOverlayWindowStyle(desktopWindow, false);
+    applyClippedOverlayShape(desktopWindow);
     desktopWindow.setIgnoreMouseEvents(true, { forward: true });
   });
 }
@@ -760,6 +795,7 @@ function createLauncherWindow() {
     thickFrame: false,
     transparent: true,
     backgroundColor: '#00000000',
+    enableLargerThanScreen: true,
     resizable: false,
     minimizable: false,
     maximizable: false,
@@ -833,6 +869,7 @@ function createAiWindow(showImmediately = true) {
     thickFrame: false,
     transparent: true,
     backgroundColor: '#00000000',
+    enableLargerThanScreen: true,
     resizable: false,
     minimizable: false,
     maximizable: false,
@@ -1379,24 +1416,113 @@ function registerIpc() {
   ipcMain.handle('aura:update-config', (_e, patch) => applyConfigUpdate(patch));
   ipcMain.handle('aura:apply-theme', (_e, id) => applyThemeById(id));
 
-  ipcMain.handle('aura:reset-defaults', async () => {
-    if (nativeBridge) {
-      try {
-        await nativeBridge.call('set_taskbar', { mode: 'default', opacity: 255 });
-        await nativeBridge.call('set_desktop_icons', { visible: true });
-        await nativeBridge.call('restore_icons', { storageDir: getIconsStorageDir() });
-      } catch (_) {}
+  ipcMain.handle('aura:toggle-clean-view', async () => {
+    if (!isCleanViewActive()) {
+      savedBeforeCleanView = {
+        widgetsEnabled: !!config.widgets.enabled,
+        portalsEnabled: !!config.desktop.portalsEnabled,
+        aiWasVisible: !!(aiWindow && !aiWindow.isDestroyed() && aiWindow.isVisible())
+      };
+      if (aiWindow && !aiWindow.isDestroyed() && aiWindow.isVisible()) {
+        aiWindow.hide();
+      }
+      await applyConfigUpdate({
+        widgets: { enabled: false },
+        desktop: { portalsEnabled: false }
+      });
+      return { cleanViewActive: true, state: getFullState() };
     }
-    config.taskbar.mode = 'default';
-    config.taskbar.opacity = 255;
-    config.desktop.nativeIconsVisible = true;
-    config.wallpaper.liveEnabled = false;
-    saveConfig();
-    createDockWindow();
-    createDesktopWindow();
-    rebuildTrayMenu();
-    broadcastState();
-    return getFullState();
+
+    const restoreWidgets = savedBeforeCleanView ? savedBeforeCleanView.widgetsEnabled || true : true;
+    const restorePortals = savedBeforeCleanView ? savedBeforeCleanView.portalsEnabled || true : true;
+    const restoreAi = savedBeforeCleanView ? savedBeforeCleanView.aiWasVisible : false;
+    savedBeforeCleanView = null;
+
+    await applyConfigUpdate({
+      widgets: { enabled: restoreWidgets },
+      desktop: { portalsEnabled: restorePortals }
+    });
+    if (restoreAi) {
+      createAiWindow(true);
+    }
+    return { cleanViewActive: false, state: getFullState() };
+  });
+
+  ipcMain.handle('aura:reset-defaults', async () => {
+    if (!isWindowsVanillaMode()) {
+      savedAuraFullSnapshot = JSON.parse(
+        JSON.stringify({
+          taskbar: config.taskbar,
+          desktop: {
+            nativeIconsVisible: config.desktop.nativeIconsVisible,
+            portalsEnabled: config.desktop.portalsEnabled
+          },
+          widgets: { enabled: config.widgets.enabled },
+          dock: { enabled: config.dock.enabled },
+          capsule: { enabled: config.capsule?.enabled !== false },
+          wallpaper: { liveEnabled: config.wallpaper.liveEnabled },
+          screenFilter: config.screenFilter || { dimmer: 0, warmth: 28 },
+          aiWasVisible: !!(aiWindow && !aiWindow.isDestroyed() && aiWindow.isVisible())
+        })
+      );
+
+      if (nativeBridge) {
+        try {
+          await nativeBridge.call('set_taskbar', { mode: 'default', opacity: 255 });
+          await nativeBridge.call('set_desktop_icons', { visible: true });
+          await nativeBridge.call('restore_icons', { storageDir: getIconsStorageDir() });
+        } catch (_) {}
+      }
+
+      if (aiWindow && !aiWindow.isDestroyed()) {
+        aiWindow.hide();
+      }
+
+      await applyConfigUpdate({
+        taskbar: { mode: 'default', opacity: 255 },
+        desktop: { nativeIconsVisible: true, portalsEnabled: false },
+        widgets: { enabled: false },
+        dock: { enabled: false },
+        capsule: { enabled: false },
+        wallpaper: { liveEnabled: false },
+        screenFilter: { dimmer: 0 }
+      });
+      return { mode: 'windows_default', state: getFullState() };
+    }
+
+    const restore = savedAuraFullSnapshot || {
+      taskbar: { mode: 'clear', opacity: 190 },
+      desktop: { nativeIconsVisible: false, portalsEnabled: true },
+      widgets: { enabled: true },
+      dock: { enabled: true },
+      capsule: { enabled: true },
+      wallpaper: { liveEnabled: true },
+      screenFilter: { dimmer: 0, warmth: 28 },
+      aiWasVisible: true
+    };
+    const showAiAgain = restore.aiWasVisible !== false;
+    savedAuraFullSnapshot = null;
+
+    await applyConfigUpdate({
+      taskbar: {
+        mode: restore.taskbar?.mode === 'default' ? 'clear' : restore.taskbar?.mode || 'clear',
+        opacity: restore.taskbar?.opacity || 190
+      },
+      desktop: {
+        nativeIconsVisible: false,
+        portalsEnabled: restore.desktop?.portalsEnabled || true
+      },
+      widgets: { enabled: restore.widgets?.enabled || true },
+      dock: { enabled: restore.dock?.enabled || true },
+      capsule: { enabled: restore.capsule?.enabled !== false },
+      wallpaper: { liveEnabled: restore.wallpaper?.liveEnabled !== false },
+      screenFilter: restore.screenFilter || { dimmer: 0, warmth: 28 }
+    });
+
+    if (showAiAgain) {
+      createAiWindow(true);
+    }
+    return { mode: 'aura_restored', state: getFullState() };
   });
 
   ipcMain.handle('aura:focus-window', async (_e, hwnd) => {
@@ -1423,7 +1549,23 @@ function registerIpc() {
         await shell.openPath(app.getPath('home'));
         return true;
       }
-      if (targetPath.startsWith('ms-') || targetPath.startsWith('http://') || targetPath.startsWith('https://')) {
+      if (targetPath === 'ms-screenclip:') {
+        if (nativeBridge) {
+          await nativeBridge.call('system_action', { action: 'screen_snip' });
+          return true;
+        }
+        await shell.openExternal(targetPath);
+        return true;
+      }
+      if (targetPath.startsWith('ms-')) {
+        if (nativeBridge) {
+          await nativeBridge.call('system_action', { action: 'open_uri', uri: targetPath });
+          return true;
+        }
+        await shell.openExternal(targetPath);
+        return true;
+      }
+      if (targetPath.startsWith('http://') || targetPath.startsWith('https://')) {
         await shell.openExternal(targetPath);
         return true;
       }
@@ -2350,6 +2492,7 @@ app.whenReady().then(async () => {
           launcher: launcherStyle
         },
         windowBounds: {
+          desktop: desktopWindow && !desktopWindow.isDestroyed() ? desktopWindow.getBounds() : null,
           capsule: capsuleWindow && !capsuleWindow.isDestroyed() ? capsuleWindow.getBounds() : null,
           dock: dockWindow && !dockWindow.isDestroyed() ? dockWindow.getBounds() : null,
           ai: aiWindow && !aiWindow.isDestroyed() ? aiWindow.getBounds() : null,

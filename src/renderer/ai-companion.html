@@ -463,7 +463,8 @@
     .ai-feed {
       flex: 1;
       overflow-y: auto;
-      padding: 12px 13px 10px;
+      padding: 14px 13px 14px;
+      scroll-padding-top: 14px;
       display: flex;
       flex-direction: column;
       gap: 10px;
@@ -571,6 +572,7 @@
       border: 1px solid var(--border);
       color: var(--text);
       border-bottom-left-radius: 5px;
+      white-space: normal;
     }
     body.light-mode .msg-row.assistant .msg-bubble {
       background: rgba(255, 255, 255, 0.78);
@@ -1019,6 +1021,8 @@
 
       if (m.pending && !m.content) {
         bubble.innerHTML = `<span class="typing-dots"><span></span><span></span><span></span></span>`;
+      } else if (m.role === 'assistant' && !m.isError) {
+        bubble.innerHTML = window.AuraUI.formatMarkdown(m.content);
       } else {
         bubble.textContent = m.content;
       }
@@ -1146,7 +1150,7 @@
         botMsg.content = pkt.fullText;
         botMsg.pending = false;
         if (streamingBubbleEl) {
-          streamingBubbleEl.textContent = botMsg.content;
+          streamingBubbleEl.innerHTML = window.AuraUI.formatMarkdown(botMsg.content);
           chatFeed.scrollTop = chatFeed.scrollHeight;
         }
       }

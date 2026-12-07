@@ -633,7 +633,7 @@ namespace AuraDesktop
             bool isCharging = power.PowerLineStatus == PowerLineStatus.Online;
 
             bool fgMaximized = false;
-            string activeAppName = "Desktop";
+            string activeAppName = "Aura OS";
             string activeWindowTitle = "";
             IntPtr fg = GetForegroundWindow();
 
@@ -652,7 +652,7 @@ namespace AuraDesktop
                         {
                             StringBuilder sb = new StringBuilder(len + 2);
                             GetWindowText(fg, sb, sb.Capacity);
-                            activeWindowTitle = sb.ToString();
+                            activeWindowTitle = sb.ToString().Trim();
                         }
                         uint pid;
                         GetWindowThreadProcessId(fg, out pid);
@@ -662,7 +662,7 @@ namespace AuraDesktop
                             try
                             {
                                 Process p = Process.GetProcessById((int)pid);
-                                activeAppName = PrettifyProcessName(p.ProcessName);
+                                activeAppName = PrettifyProcessName(p.ProcessName, activeWindowTitle);
                             }
                             catch { }
                         }
@@ -712,12 +712,22 @@ namespace AuraDesktop
             };
         }
 
-        private static string PrettifyProcessName(string procName)
+        private static string PrettifyProcessName(string procName, string windowTitle = "")
         {
-            if (string.IsNullOrEmpty(procName)) return "System";
+            if (string.IsNullOrEmpty(procName)) return "Aura OS";
             string lower = procName.ToLowerInvariant();
-            if (lower == "explorer") return "Finder / Explorer";
+            if (lower == "applicationframehost")
+            {
+                return !string.IsNullOrWhiteSpace(windowTitle) ? windowTitle.Trim() : "Windows App";
+            }
+            if (lower == "shellexperiencehost" || lower == "searchhost" || lower == "startmenuexperiencehost" || lower == "textinputhost" || lower == "lockapp")
+            {
+                return "Aura OS";
+            }
+            if (lower == "screenclippinghost" || lower == "snippingtool") return "גזירת מסך";
+            if (lower == "explorer") return "סייר הקבצים";
             if (lower == "chrome") return "Chrome";
+            if (lower == "brave") return "Brave";
             if (lower == "msedge") return "Edge";
             if (lower == "code") return "VS Code";
             if (lower == "spotify") return "Spotify";
@@ -787,7 +797,7 @@ namespace AuraDesktop
                         { "hwnd", hWnd.ToInt64().ToString() },
                         { "title", title },
                         { "processName", procName },
-                        { "appName", PrettifyProcessName(procName) },
+                        { "appName", PrettifyProcessName(procName, title) },
                         { "exePath", exePath },
                         { "isMinimized", IsIconic(hWnd) },
                         { "isFocused", hWnd == fgHwnd }
@@ -2122,6 +2132,27 @@ namespace AuraDesktop
                 case "vol_mute":
                     return SetMasterVolumeCmd(new Dictionary<string, object> { { "toggleMute", true } });
                 case "lock_pc": LockWorkStation(); break;
+                case "screen_snip":
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo("explorer.exe", "ms-screenclip:") { UseShellExecute = true });
+                    }
+                    catch
+                    {
+                        try { Process.Start(new ProcessStartInfo("SnippingTool.exe") { UseShellExecute = true }); } catch { }
+                    }
+                    break;
+                case "open_uri":
+                    string targetUri = GetString(req, "uri", "");
+                    if (!string.IsNullOrWhiteSpace(targetUri))
+                    {
+                        try
+                        {
+                            Process.Start(new ProcessStartInfo("explorer.exe", targetUri) { UseShellExecute = true });
+                        }
+                        catch { }
+                    }
+                    break;
                 case "empty_recycle_bin": SHEmptyRecycleBin(IntPtr.Zero, null, 0x00000003); break;
                 case "set_wallpaper":
                     string wpPath = GetString(req, "path", "");

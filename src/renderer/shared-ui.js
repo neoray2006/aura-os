@@ -644,6 +644,79 @@ window.AuraUI = (function () {
     };
   }
 
+  // ==================== Safe Markdown Formatter for AI Replies ====================
+  function formatInlineMarkdown(escapedLine) {
+    const codeTokens = [];
+    let s = escapedLine.replace(/`([^`\n]+)`/g, (_, code) => {
+      const idx = codeTokens.length;
+      codeTokens.push(`<code class="md-code">${code}</code>`);
+      return `\u0000CODE${idx}\u0000`;
+    });
+    s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/__([^_\n]+)__/g, '<strong>$1</strong>');
+    s = s.replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, '$1<em>$2</em>');
+    s = s.replace(/\u0000CODE(\d+)\u0000/g, (_, idx) => codeTokens[Number(idx)] || '');
+    return s;
+  }
+
+  function formatMarkdown(rawText) {
+    const escaped = String(rawText ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+    const lines = escaped.split(/\r?\n/);
+    const out = [];
+    let inCodeBlock = false;
+    let codeLines = [];
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (line.trim().startsWith('```')) {
+        if (inCodeBlock) {
+          out.push(`<pre class="md-pre"><code>${codeLines.join('\n')}</code></pre>`);
+          codeLines = [];
+          inCodeBlock = false;
+        } else {
+          inCodeBlock = true;
+        }
+        continue;
+      }
+      if (inCodeBlock) {
+        codeLines.push(line);
+        continue;
+      }
+      if (!line.trim()) {
+        if (out.length > 0 && out[out.length - 1] !== '<div class="md-gap"></div>') {
+          out.push('<div class="md-gap"></div>');
+        }
+        continue;
+      }
+      const headingMatch = line.match(/^\s*#{1,3}\s+(.+)$/);
+      if (headingMatch) {
+        out.push(`<div class="md-heading">${formatInlineMarkdown(headingMatch[1])}</div>`);
+        continue;
+      }
+      const bulletMatch = line.match(/^\s*[*-]\s+(.+)$/);
+      if (bulletMatch) {
+        out.push(`<div class="md-li"><span class="md-bullet"></span><span>${formatInlineMarkdown(bulletMatch[1])}</span></div>`);
+        continue;
+      }
+      const numMatch = line.match(/^\s*(\d+[.)])\s+(.+)$/);
+      if (numMatch) {
+        out.push(`<div class="md-li"><span class="md-num">${numMatch[1]}</span><span>${formatInlineMarkdown(numMatch[2])}</span></div>`);
+        continue;
+      }
+      out.push(`<div class="md-p">${formatInlineMarkdown(line)}</div>`);
+    }
+
+    if (inCodeBlock && codeLines.length > 0) {
+      out.push(`<pre class="md-pre"><code>${codeLines.join('\n')}</code></pre>`);
+    }
+    return out.join('');
+  }
+
   return {
     icon,
     sfx,
@@ -651,6 +724,7 @@ window.AuraUI = (function () {
     initSpecularTracking,
     syncRangeFill,
     syncAllRanges,
+    formatMarkdown,
     detectGlyphKind,
     renderStyledIconDataUrl,
     createWallpaperAnimator
